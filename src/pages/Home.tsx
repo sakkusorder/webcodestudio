@@ -1,208 +1,280 @@
-import { getStoredTemplates, fetchTemplates } from '../data/templates';
-import { useLanguage } from '../contexts/LanguageContext';
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Header } from '../components/Header';
+import { HeroSlider } from '../components/HeroSlider';
+import { ServicesSection } from '../components/ServicesSection';
+import { ContactBanner } from '../components/ContactBanner';
+import { Footer } from '../components/Footer';
+import { MobileBottomNav } from '../components/MobileBottomNav';
+import { ServiceModal } from '../components/ServiceModal';
+import { SearchModal } from '../components/SearchModal';
+import { ContactModal } from '../components/ContactModal';
+import { AboutModal } from '../components/AboutModal';
+import { ServiceItem } from '../data/servicesData';
+import { getStoredTemplates, Template } from '../data/templates';
 import { 
-  ArrowRight, Code2, Settings, Zap, ArrowLeft, Laptop, 
-  ShoppingCart, Store, Newspaper, Building2, Building, Stethoscope,
-  Pill, Activity, GraduationCap, Truck, Plane, Car, Briefcase,
-  User, CalendarCheck, Dumbbell, Scissors, FileText, X
+  ArrowRight, ExternalLink, ShoppingCart, Sparkles, ShieldCheck, Zap, CreditCard, Headphones 
 } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useState, useEffect } from 'react';
-
-const DYNAMIC_CATEGORIES = [
-  { id: 'dropshipping', name: 'ড্রপশিপিং ওয়েবসাইট', icon: <ShoppingCart />, image: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=400&q=80' },
-  { id: 'ecommerce', name: 'ই-কমার্স ওয়েবসাইট', icon: <Store />, image: 'https://images.unsplash.com/photo-1472851294608-062f824d29cc?w=400&q=80' },
-  { id: 'news', name: 'নিউজ পোর্টাল', icon: <Newspaper />, image: 'https://images.unsplash.com/photo-1495020689067-958852a7765e?w=400&q=80' },
-  { id: 'restaurant', name: 'রেস্টুরেন্ট ওয়েবসাইট', icon: <Store />, image: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400&q=80' },
-  { id: 'hotel', name: 'হোটেল ও রিসোর্ট ওয়েবসাইট', icon: <Building2 />, image: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=400&q=80' },
-  { id: 'hospital', name: 'হাসপাতাল ওয়েবসাইট', icon: <Building />, image: 'https://images.unsplash.com/photo-1587351021759-3e566b6af7cc?w=400&q=80' },
-  { id: 'clinic', name: 'ক্লিনিক ওয়েবসাইট', icon: <Stethoscope />, image: 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?w=400&q=80' },
-  { id: 'pharmacy', name: 'ফার্মেসি ওয়েবসাইট', icon: <Pill />, image: 'https://images.unsplash.com/photo-1584308666744-24d5e4a42b10?w=400&q=80' },
-  { id: 'diagnostic', name: 'ডায়াগনস্টিক সেন্টার ওয়েবসাইট', icon: <Activity />, image: 'https://images.unsplash.com/photo-1516549655169-df83a0774514?w=400&q=80' },
-  { id: 'education', name: 'শিক্ষা প্রতিষ্ঠান ওয়েবসাইট', icon: <GraduationCap />, image: 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=400&q=80' },
-  { id: 'food', name: 'ফুড ডেলিভারি ওয়েবসাইট', icon: <Truck />, image: 'https://images.unsplash.com/photo-1526367790999-0150786686a2?w=400&q=80' },
-  { id: 'travel', name: 'ট্রাভেল ও ট্যুরিজম ওয়েবসাইট', icon: <Plane />, image: 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=400&q=80' },
-  { id: 'car', name: 'গাড়ি ভাড়া ওয়েবসাইট', icon: <Car />, image: 'https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?w=400&q=80' },
-  { id: 'business', name: 'ব্যবসায়িক ওয়েবসাইট', icon: <Briefcase />, image: 'https://images.unsplash.com/photo-1497366216548-37526070297c?w=400&q=80' },
-  { id: 'portfolio', name: 'ব্যক্তিগত পোর্টফোলিও', icon: <User />, image: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=400&q=80' },
-  { id: 'booking', name: 'অনলাইন বুকিং ও অ্যাপয়েন্টমেন্ট', icon: <CalendarCheck />, image: 'https://images.unsplash.com/photo-1506784951206-3971c890787e?w=400&q=80' },
-  { id: 'gym', name: 'জিম ও ফিটনেস', icon: <Dumbbell />, image: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=400&q=80' },
-  { id: 'beauty', name: 'বিউটি পার্লার ও স্যালন', icon: <Scissors />, image: 'https://images.unsplash.com/photo-1522337660859-02fbefca4702?w=400&q=80' },
-  { id: 'blog', name: 'ব্লগ ও ম্যাগাজিন', icon: <FileText />, image: 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?w=400&q=80' },
-  { id: 'custom', name: 'কাস্টম ওয়েব অ্যাপ্লিকেশন', icon: <Code2 />, image: 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=400&q=80' },
-];
 
 export function Home() {
-  const { t } = useLanguage();
   const navigate = useNavigate();
-  
-  const [currentSlide, setCurrentSlide] = useState(0);
-  const [templates, setTemplates] = useState(getStoredTemplates());
-  
+
+  // Modal and Tab State
+  const [activeTab, setActiveTab] = useState<'home' | 'services' | 'about' | 'contact'>('home');
+  const [selectedService, setSelectedService] = useState<ServiceItem | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+
+  // Ready templates state
+  const [templates, setTemplates] = useState<Template[]>(getStoredTemplates());
+
   useEffect(() => {
-    fetchTemplates().then(data => { if (data && data.length > 0) setTemplates(data); }); const handleStorage = () => setTemplates(getStoredTemplates());
+    // Listen for template storage updates
+    const handleStorage = () => {
+      setTemplates(getStoredTemplates());
+    };
     window.addEventListener('storage', handleStorage);
-    const interval = setInterval(handleStorage, 1000);
+    window.addEventListener('wcs_templates_updated', handleStorage);
     return () => {
       window.removeEventListener('storage', handleStorage);
-      clearInterval(interval);
+      window.removeEventListener('wcs_templates_updated', handleStorage);
     };
   }, []);
 
-
-  const slides = [
-    {
-      id: 1,
-      image: "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&q=80&w=2000",
-      titleKey: 'slider.1.title',
-      btnKey: 'slider.1.btn',
-      icon: <Laptop className="w-12 h-12 text-white/90" />
-    },
-    {
-      id: 2,
-      image: "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&q=80&w=2000",
-      titleKey: 'slider.2.title',
-      btnKey: 'slider.2.btn',
-      icon: <Code2 className="w-12 h-12 text-white/90" />
-    },
-    {
-      id: 3,
-      image: "https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&q=80&w=2000",
-      titleKey: 'slider.3.title',
-      btnKey: 'slider.3.btn',
-      icon: <Store className="w-12 h-12 text-white/90" />
-    },
-    {
-      id: 4,
-      image: "https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&q=80&w=2000",
-      titleKey: 'slider.4.title',
-      btnKey: 'slider.4.btn',
-      icon: <Briefcase className="w-12 h-12 text-white/90" />
-    },
-    {
-      id: 5,
-      image: "https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&q=80&w=2000",
-      titleKey: 'slider.5.title',
-      btnKey: 'slider.5.btn',
-      icon: <Settings className="w-12 h-12 text-white/90" />
+  // Scroll to services
+  const scrollToServices = () => {
+    setActiveTab('services');
+    const el = document.getElementById('services-section');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
     }
-  ];
+  };
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % slides.length);
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [slides.length]);
-
-  const nextSlide = () => setCurrentSlide((prev) => (prev + 1) % slides.length);
-  const prevSlide = () => setCurrentSlide((prev) => (prev === 0 ? slides.length - 1 : prev - 1));
-
-  const scrollToCategories = () => {
-    document.getElementById('categories-section')?.scrollIntoView({ behavior: 'smooth' });
+  // Handle bottom navigation tabs
+  const handleSelectTab = (tab: 'home' | 'services' | 'about' | 'contact') => {
+    setActiveTab(tab);
+    if (tab === 'home') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (tab === 'services') {
+      scrollToServices();
+    } else if (tab === 'about') {
+      setAboutOpen(true);
+    } else if (tab === 'contact') {
+      setContactOpen(true);
+    }
   };
 
   return (
-    <div className="w-full bg-neutral-50 pb-20">
-      {/* Hero Slider */}
-      <div className="relative w-full h-[280px] md:h-[600px] overflow-hidden bg-neutral-900">
-        {slides.map((slide, index) => (
-          <div
-            key={slide.id}
-            className={`absolute top-0 left-0 w-full h-full transition-opacity duration-1000 ease-in-out ${
-              index === currentSlide ? 'opacity-100 z-10' : 'opacity-0 z-0'
-            }`}
-          >
-            <div className="absolute inset-0 bg-black/50 z-10"></div>
-            <img 
-              src={slide.image} 
-              alt="" 
-              className="w-full h-full object-cover object-center scale-105 transform transition-transform duration-[10000ms] ease-out"
-              style={{ transform: index === currentSlide ? 'scale(1)' : 'scale(1.05)' }}
-            />
-            
-            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center text-center px-4">
-              <div className="mb-4 md:mb-6 transform transition-all duration-700 translate-y-0 opacity-100 drop-shadow-lg scale-75 md:scale-100">
-                {slide.icon}
+    <div className="min-h-screen bg-[#F0F5FF] text-[#061B59] font-sans overflow-x-hidden relative flex flex-col justify-between selection:bg-[#0755F5] selection:text-white">
+      
+      {/* Main Content Flow */}
+      <div className="w-full flex-1">
+        
+        {/* 1. Header with original WC Logo, Home button, Search, Hamburger menu */}
+        <Header 
+          onOpenSearch={() => setSearchOpen(true)}
+          onOpenContact={() => setContactOpen(true)}
+          onOpenAbout={() => setAboutOpen(true)}
+          onScrollToServices={scrollToServices}
+        />
+
+        {/* 2. Hero Slider with blue border, arrows, 4 dots, laptop visual */}
+        <HeroSlider 
+          onExploreServices={scrollToServices}
+          onCustomOrder={() => navigate('/custom-project')}
+          onExploreTemplates={() => navigate('/templates')}
+        />
+
+        {/* 3. Services Section: 2-column mobile grid, 9 services with Custom Website first */}
+        <ServicesSection 
+          onSelectService={(service) => setSelectedService(service)}
+        />
+
+        {/* 4. Contact Banner with Rocket Illustration & Blue Gradient */}
+        <ContactBanner 
+          onOpenContact={() => setContactOpen(true)}
+        />
+
+        {/* 5. Trust & Quality Badges */}
+        <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 mt-8 sm:mt-10">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
+            <div className="bg-white rounded-2xl p-3 sm:p-4 border border-[#BCE3FF] shadow-xs flex items-center gap-2.5">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-50 text-[#0755F5] flex items-center justify-center shrink-0">
+                <CreditCard className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <h1 className="text-2xl md:text-6xl font-black tracking-tight text-white mb-6 md:mb-8 max-w-4xl drop-shadow-xl leading-tight">
-                {t(slide.titleKey)}
-              </h1>
-              <button 
-                onClick={scrollToCategories}
-                className="flex items-center gap-2 px-6 py-3 md:px-8 md:py-4 bg-indigo-600 text-white text-sm md:text-base font-bold rounded-full hover:bg-indigo-500 transition-all shadow-[0_0_40px_rgba(79,70,229,0.4)] hover:shadow-[0_0_60px_rgba(79,70,229,0.6)] transform hover:-translate-y-1"
-              >
-                সকল ক্যাটাগরি দেখুন
-                <ArrowRight className="w-4 h-4 md:w-5 md:h-5" />
-              </button>
+              <div>
+                <h4 className="text-xs sm:text-sm font-bold text-[#061B59]">২০% ডাউন পেমেন্ট</h4>
+                <p className="text-[10px] sm:text-[11px] text-slate-500">বাকি টাকা ডেলিভারির পর</p>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl p-3 sm:p-4 border border-[#BCE3FF] shadow-xs flex items-center gap-2.5">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-cyan-50 text-[#00C8FF] flex items-center justify-center shrink-0">
+                <Zap className="w-4 h-4 sm:w-5 sm:h-5" />
+              </div>
+              <div>
+                <h4 className="text-xs sm:text-sm font-bold text-[#061B59]">দ্রুত ডেলিভারি</h4>
+                <p className="text-[10px] sm:text-[11px] text-slate-500">৫ থেকে ৭ কর্মদিবসে লাইভ</p>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl p-3 sm:p-4 border border-[#BCE3FF] shadow-xs flex items-center gap-2.5">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-50 text-[#0755F5] flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5" />
+              </div>
+              <div>
+                <h4 className="text-xs sm:text-sm font-bold text-[#061B59]">ফুল সোর্স কোড</h4>
+                <p className="text-[10px] sm:text-[11px] text-slate-500">আজীবন সম্পূর্ণ মালিকানা</p>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl p-3 sm:p-4 border border-[#BCE3FF] shadow-xs flex items-center gap-2.5">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-cyan-50 text-[#00C8FF] flex items-center justify-center shrink-0">
+                <Headphones className="w-4 h-4 sm:w-5 sm:h-5" />
+              </div>
+              <div>
+                <h4 className="text-xs sm:text-sm font-bold text-[#061B59]">৩ মাসের ফ্রি সাপোর্ট</h4>
+                <p className="text-[10px] sm:text-[11px] text-slate-500">টেকনিক্যাল মেইনটেনেন্স</p>
+              </div>
             </div>
           </div>
-        ))}
-        
-        {/* Slider Controls */}
-        <div className="absolute z-30 bottom-4 md:bottom-8 left-0 right-0 flex justify-center items-center gap-3 md:gap-4">
-          <button onClick={prevSlide} className="w-8 h-8 md:w-10 md:h-10 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center text-white hover:bg-white/40 transition-colors">
-            <ArrowLeft className="w-4 h-4 md:w-5 md:h-5" />
-          </button>
-          <div className="flex gap-2">
-            {slides.map((_, index) => (
-              <button
-                key={index}
-                onClick={() => setCurrentSlide(index)}
-                className={`h-2 md:h-3 rounded-full transition-all ${
-                  index === currentSlide ? 'bg-indigo-500 w-6 md:w-8' : 'bg-white/50 hover:bg-white/80 w-2 md:w-3'
-                }`}
-                aria-label={`Go to slide ${index + 1}`}
-              />
-            ))}
-          </div>
-          <button onClick={nextSlide} className="w-8 h-8 md:w-10 md:h-10 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center text-white hover:bg-white/40 transition-colors">
-            <ArrowRight className="w-4 h-4 md:w-5 md:h-5" />
-          </button>
-        </div>
-      </div>
-
-      {/* Website Categories Section */}
-      <div id="categories-section" className="mt-8 md:mt-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Category Title & Divider */}
-        <div className="mb-8">
-          <h2 className="text-2xl md:text-3xl font-black text-neutral-900 mb-4 text-center md:text-left">সকল ক্যাটাগরি</h2>
-          <div className="h-px w-full bg-neutral-200"></div>
         </div>
 
-        {/* Small Custom Website Section */}
-        <div className="bg-white rounded-2xl p-6 md:p-8 mb-8 border border-neutral-100 shadow-sm flex flex-col md:flex-row items-center justify-between gap-6 text-center md:text-left">
-          <div>
-            <h3 className="text-xl md:text-2xl font-bold text-neutral-900 mb-2">কাস্টম ওয়েবসাইট</h3>
-            <p className="text-sm md:text-base text-neutral-600">আপনার ব্যবসার জন্য সম্পূর্ণ কাস্টম ওয়েবসাইট তৈরি করতে আমাদের সাথে যোগাযোগ করুন।</p>
-          </div>
-          <Link 
-            to="/custom-project" 
-            className="shrink-0 flex items-center justify-center gap-2 px-6 py-3 bg-neutral-900 text-white font-bold rounded-xl hover:bg-indigo-600 transition-colors shadow-sm text-sm w-full md:w-auto"
-          >
-            <Code2 className="w-4 h-4" />
-            কাস্টম ওয়েবসাইট অর্ডার করুন
-          </Link>
-        </div>
-        
-        {/* Category Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-6 pb-20">
-          {DYNAMIC_CATEGORIES.map((category) => (
-            <button
-              key={category.id}
-              onClick={() => navigate(`/templates?category=${encodeURIComponent(category.name)}`)}
-              className="flex flex-col items-center justify-center text-center p-4 sm:p-6 bg-white rounded-2xl border border-neutral-100 hover:border-indigo-200 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group shadow-sm"
-            >
-              <div className="w-12 h-12 sm:w-16 sm:h-16 bg-neutral-50 rounded-xl sm:rounded-2xl flex items-center justify-center text-indigo-600 mb-3 sm:mb-4 group-hover:bg-indigo-50 group-hover:scale-110 transition-all duration-300">
-                {category.icon}
+        {/* 6. Ready-Made Website Demos Showcase */}
+        <section className="w-full max-w-7xl mx-auto px-3 sm:px-4 mt-10 sm:mt-14">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+            <div>
+              <div className="inline-flex items-center gap-2 text-xs font-black uppercase text-[#0755F5] tracking-wider">
+                <Sparkles className="w-4 h-4" />
+                <span>জনপ্রিয় রেডিমেড ওয়েবসাইট</span>
               </div>
-              <span className="font-bold text-neutral-900 text-xs sm:text-sm group-hover:text-indigo-700 transition-colors">
-                {category.name}
-              </span>
+              <h2 className="text-xl sm:text-2xl font-black text-[#061B59] mt-0.5">
+                লাইভ ডেমো দেখে সরাসরি অর্ডার করুন
+              </h2>
+            </div>
+
+            <button
+              onClick={() => navigate('/templates')}
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#0755F5] hover:text-[#0644cc] px-3.5 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 transition-colors cursor-pointer"
+            >
+              <span>সকল ডেমো দেখুন</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
-          ))}
-        </div>
+          </div>
+
+          {/* Demos Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+            {templates.slice(0, 6).map((template) => {
+              const downPayment = template.downPaymentAmount || Math.round((template.startingPrice * (template.minAdvancePercentage || 20)) / 100);
+              return (
+                <div 
+                  key={template.id} 
+                  className="bg-white rounded-3xl overflow-hidden border border-[#BCE3FF] hover:border-[#0755F5] shadow-xs hover:shadow-xl transition-all duration-300 flex flex-col group"
+                >
+                  {/* Image Container with Badges */}
+                  <div className="aspect-[16/10] overflow-hidden relative bg-slate-100">
+                    <img 
+                      src={template.desktopImage || template.coverImage || template.image} 
+                      alt={template.title}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <div className="absolute top-3 left-3 bg-[#061B59]/85 backdrop-blur-md text-white text-[10px] font-bold px-2.5 py-1 rounded-lg">
+                      {template.category}
+                    </div>
+                    <div className="absolute top-3 right-3 bg-gradient-to-r from-[#0755F5] to-[#00C8FF] text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md shadow-xs">
+                      ২০% ডাউন পেমেন্ট
+                    </div>
+                  </div>
+
+                  {/* Content */}
+                  <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-3">
+                    <div>
+                      <h3 className="font-bold text-[#061B59] text-sm sm:text-base mb-1 line-clamp-1 group-hover:text-[#0755F5] transition-colors">
+                        {template.title}
+                      </h3>
+                      <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed mb-3">
+                        {template.description}
+                      </p>
+
+                      {/* Price breakdown */}
+                      <div className="p-2.5 bg-blue-50/60 rounded-xl border border-blue-100 flex items-center justify-between">
+                        <div>
+                          <div className="text-[9px] text-slate-400 font-bold uppercase">মূল্য</div>
+                          <div className="text-base font-black text-[#061B59]">৳{template.startingPrice?.toLocaleString()}</div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-[9px] text-[#0755F5] font-bold uppercase">অর্ডার ডিপোজিট</div>
+                          <div className="text-xs font-black text-[#0755F5]">৳{downPayment.toLocaleString()}</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <button 
+                        onClick={() => navigate(`/templates/${template.id}`)}
+                        className="flex items-center justify-center gap-1.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl transition-all cursor-pointer"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>লাইভ ডেমো</span>
+                      </button>
+                      <button 
+                        onClick={() => navigate(`/checkout/template/${template.id}`)}
+                        className="flex items-center justify-center gap-1.5 py-2.5 bg-[#0755F5] hover:bg-[#0644cc] text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-blue-500/20 cursor-pointer"
+                      >
+                        <ShoppingCart className="w-3.5 h-3.5" />
+                        <span>অর্ডার করুন</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
       </div>
+
+      {/* 8. Footer (Deep navy blue with original WC logo, socials, and script tagline) */}
+      <Footer />
+
+      {/* 9. Fixed Mobile Bottom Navigation Bar (4 items with clear blue border & active state) */}
+      <MobileBottomNav 
+        activeTab={activeTab} 
+        onSelectTab={handleSelectTab} 
+      />
+
+      {/* Interactive Modals */}
+      <ServiceModal 
+        service={selectedService} 
+        onClose={() => setSelectedService(null)} 
+        onOpenContact={() => {
+          setSelectedService(null);
+          setContactOpen(true);
+        }}
+      />
+
+      <SearchModal 
+        isOpen={searchOpen} 
+        onClose={() => setSearchOpen(false)} 
+        onSelectService={(service) => setSelectedService(service)}
+      />
+
+      <ContactModal 
+        isOpen={contactOpen} 
+        onClose={() => setContactOpen(false)} 
+      />
+
+      <AboutModal 
+        isOpen={aboutOpen} 
+        onClose={() => setAboutOpen(false)} 
+        onOpenContact={() => {
+          setAboutOpen(false);
+          setContactOpen(true);
+        }}
+      />
+
     </div>
   );
 }

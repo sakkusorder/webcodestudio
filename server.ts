@@ -18,6 +18,7 @@ import notificationsRoutes from './src/server/routes/notifications';
 import adminRoutes from './src/server/routes/admin';
 import searchRoutes from './src/server/routes/search';
 import filterRoutes from './src/server/routes/filter';
+import slidersRoutes from './src/server/routes/sliders';
 
 // Import Middlewares
 import { globalLimiter } from './src/server/middlewares/rateLimiter';
@@ -52,6 +53,7 @@ async function startServer() {
   app.use('/api', adminRoutes);
   app.use('/api', searchRoutes);
   app.use('/api', filterRoutes);
+  app.use('/api', slidersRoutes);
 
   // Health check
   app.get('/api/health', (req, res) => {

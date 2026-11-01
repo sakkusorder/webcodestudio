@@ -1,0 +1,35 @@
+{
+  "slides": [
+    {
+      "id": "slide-1",
+      "image": "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&q=80&w=1920&h=750",
+      "title": "আপনার ব্যবসার জন্য রেডিমেড ওয়েবসাইট অর্ডার করুন",
+      "link": "/templates",
+      "status": "Active",
+      "order": 1
+    },
+    {
+      "id": "slide-2",
+      "image": "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&q=80&w=1920&h=750",
+      "title": "মাত্র ২০% ডাউন পেমেন্টে ওয়েবসাইট তৈরি ও সহজ কিস্তি সুবিধা",
+      "link": "/templates",
+      "status": "Active",
+      "order": 2
+    },
+    {
+      "id": "slide-3",
+      "image": "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&q=80&w=1920&h=750",
+      "title": "সম্পূর্ণ কাস্টম ওয়েবসাইট ও সফটওয়্যার ডেভেলপমেন্ট সার্ভিস",
+      "link": "/custom-project",
+      "status": "Active",
+      "order": 3
+    }
+  ],
+  "settings": {
+    "height": "standard",
+    "aspectRatio": "3/1",
+    "containerMode": "boxed",
+    "autoplay": true,
+    "interval": 5
+  }
+}

@@ -8,7 +8,7 @@ import {
   Users, MessageSquare, LifeBuoy, Star, Receipt, FileText, 
   FolderKanban, Bell, Image as ImageIcon, LayoutTemplate, 
   FolderOpen, FileEdit, HelpCircle, BarChart, Settings, 
-  User as UserIcon, LogOut, Search, Menu, X, Clock
+  User as UserIcon, LogOut, Search, Menu, X, Clock, Film
 } from 'lucide-react';
 
 import { DashboardOverview } from './admin/DashboardOverview';
@@ -22,6 +22,7 @@ import { Installments } from './admin/Installments';
 import { Notifications } from './admin/Notifications';
 import { Reports } from './admin/Reports';
 import { Homepage } from './admin/Homepage';
+import { Sliders } from './admin/Sliders';
 import { Settings as AdminSettings } from './admin/Settings';
 
 
@@ -34,6 +35,7 @@ export function AdminDashboard() {
     { id: 'users', path: 'users', icon: Users, label: t('admin.users') },
     { id: 'categories', path: 'categories', icon: Tags, label: t('admin.website_categories') },
     { id: 'websites', path: 'websites', icon: Globe, label: t('admin.website_management') },
+    { id: 'sliders', path: 'sliders', icon: Film, label: 'Sliders (স্লাইডার)' },
     { id: 'orders', path: 'orders', icon: ShoppingCart, label: t('admin.orders') },
     { id: 'payments', path: 'payments', icon: Receipt, label: t('admin.payments') },
     { id: 'installments', path: 'installments', icon: Clock, label: t('admin.installments') },
@@ -206,6 +208,7 @@ export function AdminDashboard() {
           <Routes>
             <Route path="/" element={<DashboardOverview />} />
             <Route path="/websites" element={<Websites />} />
+            <Route path="/sliders" element={<Sliders />} />
             <Route path="/categories" element={<Categories />} />
             <Route path="/homepage" element={<Homepage />} />
             <Route path="/orders" element={<Orders />} />

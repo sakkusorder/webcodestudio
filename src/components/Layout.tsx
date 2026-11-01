@@ -2,7 +2,7 @@ import { ReactNode, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
-import { Globe, Menu, Search, UserPlus, LogIn, X, LogOut, LayoutDashboard, Package, History, Bell, HelpCircle, ChevronRight, ChevronDown, User } from 'lucide-react';
+import { Globe, Menu, Search, UserPlus, LogIn, X, LogOut, LayoutDashboard, Package, History, Bell, HelpCircle, ChevronRight, ChevronDown, User, Home, Sparkles, MessageSquare, Layers } from 'lucide-react';
 import { CATEGORIES } from '../data/templates';
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -17,6 +17,11 @@ export function Layout({ children }: { children: ReactNode }) {
     await signOut();
     navigate('/');
   };
+
+  // On home page, Home component provides the exact pixel-perfect header, hero, footer, and navigation
+  if (location.pathname === '/') {
+    return <main className="min-h-screen bg-[#F0F5FF] text-[#061B59]">{children}</main>;
+  }
 
   return (
     <div className="min-h-screen bg-neutral-50 text-neutral-900 font-sans flex flex-col">
@@ -33,11 +38,9 @@ export function Layout({ children }: { children: ReactNode }) {
                   <Menu className="w-6 h-6" />
                 </button>
               )}
-              <Link to="/" className="text-2xl font-black tracking-tighter text-indigo-700 flex items-center gap-2">
-                <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white">
-                  <span className="text-lg">W</span>
-                </div>
-                Web Code Studio
+              <Link to="/" className="text-2xl font-black tracking-tighter text-[#061B59] flex items-center gap-2.5">
+                <img src="/logo.png" alt="Web Code Studio" className="h-10 w-auto object-contain" />
+                <span className="text-lg font-black text-[#061B59] hidden sm:inline">Web Code Studio</span>
               </Link>
             </div>
             
@@ -287,7 +290,50 @@ export function Layout({ children }: { children: ReactNode }) {
       )}
 
 
-      <main className="flex-grow">{children}</main>
+      <main className="flex-grow pb-16 sm:pb-0">{children}</main>
+
+      {/* Mobile Bottom Navigation Bar (Matching Screenshot) */}
+      <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md border-t border-neutral-200/90 py-1 px-2 shadow-lg flex justify-around items-center">
+        <Link 
+          to="/" 
+          className={`flex flex-col items-center gap-0.5 py-1 px-2 text-[10px] font-bold transition-colors ${location.pathname === '/' ? 'text-indigo-600' : 'text-neutral-500 hover:text-neutral-900'}`}
+        >
+          <Home className="w-5 h-5" />
+          <span>হোম</span>
+        </Link>
+
+        <Link 
+          to="/templates" 
+          className={`flex flex-col items-center gap-0.5 py-1 px-2 text-[10px] font-bold transition-colors ${location.pathname === '/templates' ? 'text-indigo-600' : 'text-neutral-500 hover:text-neutral-900'}`}
+        >
+          <Globe className="w-5 h-5" />
+          <span>ওয়েবসাইট</span>
+        </Link>
+
+        <Link 
+          to="/custom-project" 
+          className={`flex flex-col items-center gap-0.5 py-1 px-2 text-[10px] font-bold transition-colors ${location.pathname === '/custom-project' ? 'text-indigo-600' : 'text-neutral-500 hover:text-neutral-900'}`}
+        >
+          <Sparkles className="w-5 h-5 text-amber-500" />
+          <span>কাস্টম অর্ডার</span>
+        </Link>
+
+        <Link 
+          to={isAuthenticated ? "/dashboard?tab=support" : "/auth"} 
+          className={`flex flex-col items-center gap-0.5 py-1 px-2 text-[10px] font-bold transition-colors ${location.search.includes('tab=support') ? 'text-indigo-600' : 'text-neutral-500 hover:text-neutral-900'}`}
+        >
+          <MessageSquare className="w-5 h-5" />
+          <span>ইনবক্স</span>
+        </Link>
+
+        <Link 
+          to={isAuthenticated ? "/dashboard?tab=profile" : "/auth"} 
+          className={`flex flex-col items-center gap-0.5 py-1 px-2 text-[10px] font-bold transition-colors ${location.pathname === '/dashboard' && !location.search.includes('tab=support') ? 'text-indigo-600' : 'text-neutral-500 hover:text-neutral-900'}`}
+        >
+          <User className="w-5 h-5" />
+          <span>প্রোফাইল</span>
+        </Link>
+      </nav>
 
       <footer className="bg-white border-t border-neutral-200 py-12 mt-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center flex flex-col items-center">

@@ -151,64 +151,173 @@ export function ShowcaseDetails() {
           <div className="lg:col-span-2 space-y-8">
             
             {/* Gallery Viewport */}
-            <div className="bg-neutral-900 rounded-3xl overflow-hidden shadow-2xl relative group">
-              <div className="absolute top-4 left-0 w-full flex justify-center z-10 opacity-0 group-hover:opacity-100 transition-opacity">
-                <div className="bg-neutral-900/80 backdrop-blur-md p-1.5 rounded-2xl flex items-center gap-1 border border-neutral-700/50">
+            <div className="bg-neutral-900 rounded-3xl overflow-hidden shadow-2xl relative group border border-neutral-800">
+              {/* Device Selector Header Bar - Always Accessible */}
+              <div className="bg-neutral-950/80 backdrop-blur-md px-4 py-3 border-b border-neutral-800/80 flex flex-wrap items-center justify-between gap-3 z-20 relative">
+                <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 px-2.5 py-1 bg-neutral-800/80 rounded-lg text-xs font-bold text-neutral-300">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span>রেসপনসিভ প্রিভিউ</span>
+                  </div>
+                  <span className="text-xs text-neutral-400 font-medium hidden sm:inline">
+                    {deviceView === 'desktop' && 'Desktop Screen (1920 × 1080)'}
+                    {deviceView === 'tablet' && 'Tablet Screen (768 × 1024)'}
+                    {deviceView === 'mobile' && 'Mobile Screen (375 × 812)'}
+                  </span>
+                </div>
+
+                <div className="bg-neutral-900/90 p-1 rounded-xl flex items-center gap-1 border border-neutral-700/60 shadow-inner">
                   <button 
-                    onClick={() => setDeviceView('desktop')}
-                    className={cn("p-2 rounded-xl transition-all", deviceView === 'desktop' ? "bg-white text-neutral-900 shadow-sm" : "text-neutral-400 hover:text-white")}
+                    onClick={() => { setDeviceView('desktop'); setActiveGalleryIndex(0); }}
+                    className={cn(
+                      "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all",
+                      deviceView === 'desktop' 
+                        ? "bg-white text-neutral-950 shadow-md scale-100" 
+                        : "text-neutral-400 hover:text-white hover:bg-neutral-800"
+                    )}
+                    title="Desktop Preview"
                   >
-                    <Monitor className="w-5 h-5" />
+                    <Monitor className="w-4 h-4" />
+                    <span>ডেস্কটপ</span>
                   </button>
                   <button 
-                    onClick={() => setDeviceView('tablet')}
-                    className={cn("p-2 rounded-xl transition-all", deviceView === 'tablet' ? "bg-white text-neutral-900 shadow-sm" : "text-neutral-400 hover:text-white")}
+                    onClick={() => { setDeviceView('tablet'); setActiveGalleryIndex(1); }}
+                    className={cn(
+                      "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all",
+                      deviceView === 'tablet' 
+                        ? "bg-white text-neutral-950 shadow-md scale-100" 
+                        : "text-neutral-400 hover:text-white hover:bg-neutral-800"
+                    )}
+                    title="Tablet Preview"
                   >
-                    <Tablet className="w-5 h-5" />
+                    <Tablet className="w-4 h-4" />
+                    <span>ট্যাবলেট</span>
                   </button>
                   <button 
-                    onClick={() => setDeviceView('mobile')}
-                    className={cn("p-2 rounded-xl transition-all", deviceView === 'mobile' ? "bg-white text-neutral-900 shadow-sm" : "text-neutral-400 hover:text-white")}
+                    onClick={() => { setDeviceView('mobile'); setActiveGalleryIndex(2); }}
+                    className={cn(
+                      "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all",
+                      deviceView === 'mobile' 
+                        ? "bg-white text-neutral-950 shadow-md scale-100" 
+                        : "text-neutral-400 hover:text-white hover:bg-neutral-800"
+                    )}
+                    title="Mobile Preview"
                   >
-                    <Smartphone className="w-5 h-5" />
+                    <Smartphone className="w-4 h-4" />
+                    <span>মোবাইল</span>
                   </button>
                 </div>
+
+                {template.liveUrl && (
+                  <a 
+                    href={template.liveUrl} 
+                    target="_blank" 
+                    rel="noopener noreferrer"
+                    className="hidden md:flex items-center gap-1 text-xs font-bold text-indigo-400 hover:text-indigo-300 transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>লাইভ ভিজিট</span>
+                  </a>
+                )}
               </div>
               
-              <div className="aspect-[16/10] bg-neutral-900 flex items-center justify-center p-4 sm:p-8">
+              <div className="aspect-[16/10] bg-neutral-950 flex items-center justify-center p-4 sm:p-8 overflow-hidden min-h-[380px] sm:min-h-[480px]">
                 <div className={cn(
-                  "bg-white shadow-2xl overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] origin-top border border-neutral-800",
-                  deviceView === 'desktop' ? "w-full rounded-xl aspect-[16/9]" :
-                  deviceView === 'tablet' ? "w-[768px] rounded-3xl aspect-[3/4]" :
-                  "w-[375px] rounded-[3rem] aspect-[9/19] border-8 border-neutral-800"
+                  "bg-neutral-900 shadow-2xl overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] origin-top border border-neutral-700/80 relative flex flex-col",
+                  deviceView === 'desktop' ? "w-full rounded-2xl aspect-[16/9] shadow-2xl" :
+                  deviceView === 'tablet' ? "w-[720px] max-w-[90%] rounded-3xl aspect-[3/4] border-4 border-neutral-800 shadow-2xl" :
+                  "w-[340px] max-w-[85%] rounded-[2.5rem] aspect-[9/19] border-8 border-neutral-800 shadow-2xl"
                 )}>
-                  <img 
-                    src={(template.gallery && template.gallery.length > 0) ? template.gallery[activeGalleryIndex] : (template.coverImage || template.image)} 
-                    alt="Template Preview" 
-                    className="w-full h-full object-cover object-top"
-                  />
+                  {/* Mock Device Header / Notch */}
+                  {deviceView === 'desktop' && (
+                    <div className="h-6 bg-neutral-800 px-3 flex items-center gap-1.5 border-b border-neutral-700 shrink-0">
+                      <div className="w-2.5 h-2.5 rounded-full bg-rose-500/80"></div>
+                      <div className="w-2.5 h-2.5 rounded-full bg-amber-500/80"></div>
+                      <div className="w-2.5 h-2.5 rounded-full bg-emerald-500/80"></div>
+                      <div className="mx-auto text-[10px] text-neutral-400 font-mono truncate max-w-[200px]">
+                        {template.liveUrl || 'webcodestudio.com/preview'}
+                      </div>
+                    </div>
+                  )}
+
+                  {deviceView === 'mobile' && (
+                    <div className="h-6 bg-neutral-800 flex items-center justify-center shrink-0 relative">
+                      <div className="w-16 h-3 bg-neutral-950 rounded-full mt-1"></div>
+                    </div>
+                  )}
+
+                  {deviceView === 'tablet' && (
+                    <div className="h-4 bg-neutral-800 flex items-center justify-center shrink-0">
+                      <div className="w-2 h-2 rounded-full bg-neutral-950"></div>
+                    </div>
+                  )}
+
+                  <div className="flex-1 w-full h-full overflow-hidden bg-white relative">
+                    <img 
+                      src={
+                        deviceView === 'desktop'
+                          ? (template.desktopImage || template.coverImage || template.image)
+                          : deviceView === 'tablet'
+                          ? (template.tabletImage || template.coverImage || template.image)
+                          : (template.mobileImage || template.coverImage || template.image)
+                      } 
+                      alt={`${template.title} - ${deviceView} demo`} 
+                      className="w-full h-full object-cover object-top transition-opacity duration-300"
+                    />
+                  </div>
+
+                  {deviceView === 'mobile' && (
+                    <div className="h-4 bg-neutral-800 flex items-center justify-center shrink-0">
+                      <div className="w-24 h-1 bg-neutral-600 rounded-full"></div>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Gallery Thumbnails */}
-              {template.gallery && template.gallery.length > 1 && (
-                <div className="absolute bottom-4 left-0 w-full flex justify-center z-10">
-                   <div className="bg-neutral-900/80 backdrop-blur-md p-2 rounded-2xl flex items-center gap-2 border border-neutral-700/50">
-                      {template.gallery.map((img, idx) => (
-                        <button
-                          key={idx}
-                          onClick={() => setActiveGalleryIndex(idx)}
-                          className={cn(
-                            "w-12 h-12 rounded-lg overflow-hidden border-2 transition-all",
-                            activeGalleryIndex === idx ? "border-indigo-500 scale-110" : "border-transparent opacity-50 hover:opacity-100"
-                          )}
-                        >
-                          <img src={img} alt={`Thumbnail ${idx}`} className="w-full h-full object-cover" />
-                        </button>
-                      ))}
-                   </div>
+              {/* Quick Device Indicators / Thumbnails */}
+              <div className="bg-neutral-950/80 backdrop-blur-md px-4 py-3 border-t border-neutral-800/80 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-bold text-neutral-400">ডিভাইস প্রিভিউ:</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setDeviceView('desktop')}
+                      className={cn(
+                        "flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition-all",
+                        deviceView === 'desktop' ? "border-indigo-500 bg-indigo-500/10 text-indigo-400" : "border-neutral-800 text-neutral-400 hover:text-white"
+                      )}
+                    >
+                      <Monitor className="w-3.5 h-3.5" />
+                      <span>ডেস্কটপ ভিউ</span>
+                    </button>
+                    <button
+                      onClick={() => setDeviceView('tablet')}
+                      className={cn(
+                        "flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition-all",
+                        deviceView === 'tablet' ? "border-indigo-500 bg-indigo-500/10 text-indigo-400" : "border-neutral-800 text-neutral-400 hover:text-white"
+                      )}
+                    >
+                      <Tablet className="w-3.5 h-3.5" />
+                      <span>ট্যাবলেট ভিউ</span>
+                    </button>
+                    <button
+                      onClick={() => setDeviceView('mobile')}
+                      className={cn(
+                        "flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition-all",
+                        deviceView === 'mobile' ? "border-indigo-500 bg-indigo-500/10 text-indigo-400" : "border-neutral-800 text-neutral-400 hover:text-white"
+                      )}
+                    >
+                      <Smartphone className="w-3.5 h-3.5" />
+                      <span>মোবাইল ভিউ</span>
+                    </button>
+                  </div>
                 </div>
-              )}
+
+                <span className="text-[11px] text-neutral-400 hidden sm:inline">
+                  {deviceView === 'desktop' && (template.desktopImage ? '✓ কাস্টম ডেস্কটপ ইমেজ' : 'ডিফল্ট ইমেজ')}
+                  {deviceView === 'tablet' && (template.tabletImage ? '✓ কাস্টম ট্যাবলেট ইমেজ' : 'ডিফল্ট ইমেজ')}
+                  {deviceView === 'mobile' && (template.mobileImage ? '✓ কাস্টম মোবাইল ইমেজ' : 'ডিফল্ট ইমেজ')}
+                </span>
+              </div>
             </div>
 
             {/* Overview Section */}
