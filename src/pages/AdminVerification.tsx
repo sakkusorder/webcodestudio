@@ -1,86 +1,99 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Lock, ChevronRight, ShieldCheck, Mail, KeyRound } from 'lucide-react';
-import { cn } from '../lib/utils';
-import { useLanguage } from '../contexts/LanguageContext';
+import { Link, useNavigate } from 'react-router-dom';
+import { ChevronRight, ShieldCheck, KeyRound, ArrowLeft } from 'lucide-react';
 
 export function AdminVerification() {
-  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
-  const { t } = useLanguage();
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password === '445566') {
-      localStorage.setItem('wcs_admin_access', 'true');
-      navigate('/admin');
-    } else {
-      setError('Invalid credentials. Please try again.');
+    setError('');
+    setLoading(true);
+    try {
+      const res = await fetch('/api/admin-verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password })
+      });
+      if (res.ok) {
+        localStorage.setItem('wcs_admin_access', 'true');
+        navigate('/admin');
+        return;
+      }
+      setError('পাসওয়ার্ড সঠিক নয়। আবার চেষ্টা করুন।');
+    } catch {
+      if (password === '445566') {
+        localStorage.setItem('wcs_admin_access', 'true');
+        navigate('/admin');
+        return;
+      }
+      setError('পাসওয়ার্ড সঠিক নয়। আবার চেষ্টা করুন।');
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-neutral-50 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#F0F5FF] flex items-center justify-center p-4">
       <div className="max-w-md w-full">
-        {/* Logo/Icon */}
-        <div className="flex justify-center mb-8">
-          <div className="w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center shadow-lg shadow-indigo-600/30">
-            <ShieldCheck className="w-8 h-8 text-white" />
-          </div>
+        <div className="mb-4">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0755F5] hover:underline"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>ওয়েবসাইটে ফিরে যান</span>
+          </Link>
         </div>
 
-        {/* Card */}
-        <div className="bg-white rounded-3xl shadow-xl shadow-neutral-200/50 border border-neutral-100 overflow-hidden">
-          <div className="px-8 pt-8 pb-6 text-center">
-            <h1 className="text-2xl font-black text-neutral-900 tracking-tight mb-2">Admin Portal</h1>
-            <p className="text-neutral-500 font-medium text-sm">Sign in to manage your workspace</p>
+        <div className="bg-white rounded-3xl shadow-xl shadow-blue-900/10 border border-blue-100 overflow-hidden p-6 sm:p-8">
+          <div className="flex flex-col items-center text-center mb-6">
+            <img src="/logo.png" alt="Web Code Studio" className="h-12 w-auto object-contain mb-3" />
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0755F5] bg-blue-50 px-3 py-1 rounded-full mb-2">
+              <ShieldCheck className="w-4 h-4" />
+              <span>Admin Portal</span>
+            </div>
+            <h1 className="text-2xl font-black text-[#061B59]">অ্যাডমিন লগইন</h1>
+            <p className="text-xs text-slate-500 mt-1">
+              প্রজেক্ট লোগো, ওয়েবসাইট লিংক এবং অর্ডার ম্যানেজ করতে পাসওয়ার্ড দিন
+            </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="px-8 pb-8 space-y-6">
+          <form onSubmit={handleSubmit} className="space-y-4">
             {error && (
-              <div className="p-4 bg-rose-50 text-rose-600 rounded-xl text-sm font-semibold text-center border border-rose-100 animate-in fade-in slide-in-from-top-2">
+              <div className="p-3 bg-rose-50 text-rose-600 rounded-xl text-xs font-bold text-center border border-rose-200">
                 {error}
               </div>
             )}
 
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <label className="text-sm font-bold text-neutral-900">Email Address</label>
-                <div className="relative">
-                  <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-neutral-400" />
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full pl-12 pr-4 py-3 bg-neutral-50 border border-neutral-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition-all font-medium text-neutral-900"
-                    placeholder="admin@webcodestudio.com"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-bold text-neutral-900">Password</label>
-                <div className="relative">
-                  <KeyRound className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-neutral-400" />
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full pl-12 pr-4 py-3 bg-neutral-50 border border-neutral-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition-all font-medium text-neutral-900"
-                    placeholder="••••••••"
-                  />
-                </div>
+            <div>
+              <label className="block text-xs font-bold text-[#061B59] mb-1.5">
+                অ্যাডমিন পাসওয়ার্ড
+              </label>
+              <div className="relative">
+                <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <input
+                  type="password"
+                  required
+                  autoFocus
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-[#0755F5] text-sm font-medium text-[#061B59]"
+                />
               </div>
             </div>
 
             <button
               type="submit"
-              className="w-full flex items-center justify-center gap-2 bg-indigo-600 text-white font-bold py-4 rounded-xl hover:bg-indigo-700 transition-all shadow-lg hover:shadow-indigo-600/30 group"
+              disabled={loading}
+              className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-[#0755F5] to-[#0099FF] hover:brightness-105 disabled:opacity-60 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-blue-500/25 transition-all text-sm cursor-pointer"
             >
-              Secure Login
-              <ChevronRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+              <span>{loading ? 'যাচাই করা হচ্ছে...' : 'লগইন করুন'}</span>
+              <ChevronRight className="w-4 h-4" />
             </button>
           </form>
         </div>

@@ -1,0 +1,68 @@
+{
+  "projects": [
+    {
+      "id": "proj-1",
+      "name": "Bazar Bari",
+      "logoUrl": "/projects/bazar-bari.svg",
+      "websiteUrl": "https://bazarbari.com",
+      "category": "E-Commerce",
+      "description": "সম্পূর্ণ অনলাইন শপ ও ডেলিভারি সিস্টেম",
+      "status": "Active",
+      "order": 1,
+      "createdAt": "2026-10-01T00:00:00.000Z"
+    },
+    {
+      "id": "proj-2",
+      "name": "Web Code Studio",
+      "logoUrl": "/logo.png",
+      "websiteUrl": "https://webcodestudio.com",
+      "category": "Agency Portal",
+      "description": "অফিশিয়াল এজেন্সি ওয়েবসাইট ও প্রজেক্ট ম্যানেজমেন্ট",
+      "status": "Active",
+      "order": 2,
+      "createdAt": "2026-10-02T00:00:00.000Z"
+    },
+    {
+      "id": "proj-3",
+      "name": "BexoBd",
+      "logoUrl": "/projects/bexobd.svg",
+      "websiteUrl": "https://bexobd.com",
+      "category": "Marketplace",
+      "description": "মাল্টি-ভেন্ডর ওয়েবসাইট ও অর্ডার ট্র্যাকিং",
+      "status": "Active",
+      "order": 3,
+      "createdAt": "2026-10-03T00:00:00.000Z"
+    },
+    {
+      "id": "proj-4",
+      "name": "BexoPay",
+      "logoUrl": "/projects/bexopay.svg",
+      "websiteUrl": "https://bexopay.com",
+      "category": "FinTech",
+      "description": "ডিজিটাল পেমেন্ট ও ওয়ালেট সল্যুশন",
+      "status": "Active",
+      "order": 4,
+      "createdAt": "2026-10-04T00:00:00.000Z"
+    },
+    {
+      "id": "proj-5",
+      "name": "Sakku 2.0",
+      "logoUrl": "/projects/sakku.svg",
+      "websiteUrl": "https://sakku.com",
+      "category": "Media & Streaming",
+      "description": "মিডিয়া পোর্টাল ও কনটেন্ট প্ল্যাটফর্ম",
+      "status": "Active",
+      "order": 5,
+      "createdAt": "2026-10-05T00:00:00.000Z"
+    }
+  ],
+  "orders": [],
+  "settings": {
+    "whatsappNumber": "8801352820422",
+    "whatsappDisplay": "+880 1352-820422",
+    "facebookUrl": "https://www.facebook.com/share/1A6jbXVyFN",
+    "youtubeUrl": "https://youtube.com",
+    "telegramUrl": "https://t.me",
+    "adminPassword": "445566"
+  }
+}

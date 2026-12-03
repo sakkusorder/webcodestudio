@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" fill="none">
+  <rect width="180" height="180" rx="90" fill="#ffffff"/>
+  <rect x="48" y="48" width="76" height="58" rx="12" fill="#1D4ED8"/>
+  <path d="M54 50L108 36C114 34 120 38 120 45V50H54Z" fill="#0755F5"/>
+  <rect x="96" y="66" width="34" height="22" rx="6" fill="#00C8FF"/>
+  <circle cx="108" cy="77" r="4" fill="#ffffff"/>
+  <text x="90" y="136" text-anchor="middle" font-family="Outfit, Arial, sans-serif" font-weight="800" font-size="22" fill="#061B59">BexoPay</text>
+</svg>

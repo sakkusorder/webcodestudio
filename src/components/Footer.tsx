@@ -1,37 +1,41 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { SiteSettings, buildWhatsAppLink } from '../data/projectsStore';
 
-export function Footer() {
+interface FooterProps {
+  settings: SiteSettings;
+}
+
+export function Footer({ settings }: FooterProps) {
   return (
-    <footer className="w-full bg-[#061B59] text-white pt-8 pb-24 sm:pb-12 mt-12 sm:mt-16 border-t-2 border-[#0755F5]/40">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
-        {/* Main Footer Row matching the reference screenshot */}
-        <div className="flex flex-col md:flex-row items-center justify-between gap-6 pb-6 border-b border-blue-900/60">
+    <footer className="w-full bg-[#061B59] text-white pt-8 pb-8 mt-10 sm:mt-14 border-t border-blue-900/80">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6">
+        {/* Main Row matching reference screenshot */}
+        <div className="flex flex-col md:flex-row items-center justify-between gap-6 pb-6 border-b border-blue-800/70">
           
-          {/* Left: Original WC Logo with Branding */}
+          {/* Left: Original WC Logo + Brand Name + Tagline */}
           <div className="flex items-center gap-3">
-            <img 
-              src="/logo.png" 
-              alt="Web Code Studio Logo" 
-              className="h-10 sm:h-12 w-auto object-contain brightness-110" 
+            <img
+              src="/logo.png"
+              alt="Web Code Studio Logo"
+              className="h-10 sm:h-11 w-auto object-contain shrink-0 bg-white/95 rounded-xl p-1"
             />
-            <div className="border-l border-blue-500/40 pl-3">
-              <span className="text-sm sm:text-base font-black tracking-tight text-white block">
+            <div>
+              <div className="text-sm sm:text-base font-black tracking-tight text-white leading-none">
                 WEB CODE <span className="text-[#00C8FF]">STUDIO</span>
-              </span>
-              <span className="text-[9px] sm:text-[10px] font-semibold text-[#00C8FF] tracking-wider block mt-0.5">
+              </div>
+              <div className="text-[8.5px] sm:text-[10px] font-semibold text-blue-200 tracking-wider mt-1 leading-none">
                 WE DESIGN • WE CODE • WE GROW
-              </span>
+              </div>
             </div>
           </div>
 
-          {/* Center: Social Icons (Facebook, YouTube, Telegram, WhatsApp) matching reference */}
-          <div className="flex items-center gap-3 sm:gap-4">
-            
-            {/* Facebook */}
+          <div className="hidden md:block h-8 w-[1px] bg-blue-700/70" />
+
+          {/* Center: 4 Social Circular Icons */}
+          <div className="flex items-center gap-3 sm:gap-3.5">
             <a
-              href="https://facebook.com"
+              href={settings.facebookUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="w-10 h-10 rounded-full bg-[#1877F2] hover:bg-[#1567d3] text-white flex items-center justify-center shadow-md hover:scale-110 transition-transform"
@@ -43,9 +47,8 @@ export function Footer() {
               </svg>
             </a>
 
-            {/* YouTube */}
             <a
-              href="https://youtube.com"
+              href={settings.youtubeUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="w-10 h-10 rounded-full bg-[#0088FF] hover:bg-[#0074db] text-white flex items-center justify-center shadow-md hover:scale-110 transition-transform"
@@ -57,9 +60,8 @@ export function Footer() {
               </svg>
             </a>
 
-            {/* Telegram */}
             <a
-              href="https://t.me"
+              href={settings.telegramUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="w-10 h-10 rounded-full bg-[#0088CC] hover:bg-[#0074b0] text-white flex items-center justify-center shadow-md hover:scale-110 transition-transform"
@@ -71,9 +73,8 @@ export function Footer() {
               </svg>
             </a>
 
-            {/* WhatsApp */}
             <a
-              href="https://wa.me/8801700000000?text=Hello%20Web%20Code%20Studio"
+              href={buildWhatsAppLink(settings.whatsappNumber, 'Hello Web Code Studio')}
               target="_blank"
               rel="noopener noreferrer"
               className="w-10 h-10 rounded-full bg-[#25D366] hover:bg-[#20ba59] text-white flex items-center justify-center shadow-md hover:scale-110 transition-transform"
@@ -84,31 +85,29 @@ export function Footer() {
                 <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.711 2.598 2.669-.699c.969.54 1.777.82 2.791.82 3.181 0 5.767-2.586 5.768-5.766 0-3.18-2.587-5.766-5.768-5.766zm9.969 5.828c0 5.489-4.464 9.954-9.969 9.954-1.745 0-3.376-.456-4.795-1.248l-5.236 1.371 1.397-5.105c-.895-1.468-1.408-3.187-1.408-5.025 0-5.489 4.464-9.954 9.969-9.954 5.505 0 10.042 4.465 10.042 10.007z"/>
               </svg>
             </a>
-
           </div>
 
-          {/* Right: Tagline matching reference "Dream Big... Code Better..." */}
-          <div className="flex items-center gap-4">
-            <div className="hidden md:block h-8 w-px bg-blue-500/40" />
-            <div className="font-script text-xl sm:text-2xl text-[#E2F5FF] tracking-wide italic font-medium">
-              Dream Big... Code Better...
-            </div>
-          </div>
+          <div className="hidden md:block h-8 w-[1px] bg-blue-700/70" />
 
+          {/* Right: Script Tagline */}
+          <div className="font-script text-xl sm:text-2xl text-[#E2F5FF] italic font-medium tracking-wide">
+            Dream Big... Code Better...
+          </div>
         </div>
 
-        {/* Bottom Sub-row with copyright */}
-        <div className="pt-4 flex flex-col sm:flex-row items-center justify-between text-xs text-blue-200/70 gap-2">
+        {/* Bottom Copyright & Admin Portal Row */}
+        <div className="pt-5 flex flex-col sm:flex-row items-center justify-between text-xs text-blue-200/75 gap-2">
           <p>© {new Date().getFullYear()} WEB CODE STUDIO. All rights reserved.</p>
-          <div className="flex items-center gap-4">
-            <span className="hover:text-white cursor-pointer transition-colors">Privacy Policy</span>
+          <div className="flex items-center gap-3">
+            <span className="hover:text-white transition-colors">Privacy Policy</span>
             <span>•</span>
-            <span className="hover:text-white cursor-pointer transition-colors">Terms of Service</span>
+            <span className="hover:text-white transition-colors">Terms of Service</span>
             <span>•</span>
-            <Link to="/wcs-admin-verify" className="hover:text-white transition-colors">Admin Portal</Link>
+            <Link to="/wcs-admin-verify" className="font-semibold text-cyan-300 hover:text-white transition-colors">
+              Admin Portal
+            </Link>
           </div>
         </div>
-
       </div>
     </footer>
   );
