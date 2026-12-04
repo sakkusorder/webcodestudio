@@ -1,5 +1,4 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
 import { SiteSettings, buildWhatsAppLink } from '../data/projectsStore';
 
 interface FooterProps {
@@ -8,10 +7,10 @@ interface FooterProps {
 
 export function Footer({ settings }: FooterProps) {
   return (
-    <footer className="w-full bg-[#061B59] text-white pt-8 pb-8 mt-10 sm:mt-14 border-t border-blue-900/80">
+    <footer className="w-full bg-[#061B59] text-white pt-6 pb-6 border-t border-blue-900/80">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         {/* Main Row matching reference screenshot */}
-        <div className="flex flex-col md:flex-row items-center justify-between gap-6 pb-6 border-b border-blue-800/70">
+        <div className="flex flex-col md:flex-row items-center justify-between gap-5 pb-5 border-b border-blue-800/70">
           
           {/* Left: Original WC Logo + Brand Name + Tagline */}
           <div className="flex items-center gap-3">
@@ -95,17 +94,13 @@ export function Footer({ settings }: FooterProps) {
           </div>
         </div>
 
-        {/* Bottom Copyright & Admin Portal Row */}
+        {/* Bottom Copyright Row */}
         <div className="pt-5 flex flex-col sm:flex-row items-center justify-between text-xs text-blue-200/75 gap-2">
           <p>© {new Date().getFullYear()} WEB CODE STUDIO. All rights reserved.</p>
           <div className="flex items-center gap-3">
             <span className="hover:text-white transition-colors">Privacy Policy</span>
             <span>•</span>
             <span className="hover:text-white transition-colors">Terms of Service</span>
-            <span>•</span>
-            <Link to="/wcs-admin-verify" className="font-semibold text-cyan-300 hover:text-white transition-colors">
-              Admin Portal
-            </Link>
           </div>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   Plus,
@@ -18,15 +18,17 @@ import {
   Save,
   Phone,
   CheckCircle2,
-  X
+  X,
+  RefreshCw,
 } from 'lucide-react';
 import {
   ShowcaseProject,
   ProjectOrder,
   SiteSettings,
+  AdminAuthError,
   getCachedProjects,
-  getCachedOrders,
   getCachedSettings,
+  fetchAdminSession,
   fetchProjectsData,
   fetchOrders,
   uploadLogoFile,
@@ -38,23 +40,28 @@ import {
   deleteOrder,
   updateSiteSettings,
   buildWhatsAppLink,
-  normalizeWebsiteUrl
+  normalizeWebsiteUrl,
+  logoutAdmin,
 } from '../data/projectsStore';
 
 type AdminTab = 'projects' | 'orders' | 'settings';
+type OrderFilter = 'ALL' | ProjectOrder['status'];
 
 export function AdminDashboard() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<AdminTab>('projects');
   const [projects, setProjects] = useState<ShowcaseProject[]>(() => getCachedProjects());
-  const [orders, setOrders] = useState<ProjectOrder[]>(() => getCachedOrders());
+  const [orders, setOrders] = useState<ProjectOrder[]>([]);
   const [settings, setSettings] = useState<SiteSettings>(() => getCachedSettings());
+  const [usingEnvPassword, setUsingEnvPassword] = useState(false);
   const [toast, setToast] = useState<string>('');
+  const [refreshing, setRefreshing] = useState(false);
 
   // Project form state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [logoUrl, setLogoUrl] = useState('');
+  const [previewBroken, setPreviewBroken] = useState(false);
   const [websiteUrl, setWebsiteUrl] = useState('');
   const [category, setCategory] = useState('');
   const [price, setPrice] = useState('');
@@ -63,6 +70,11 @@ export function AdminDashboard() {
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [savingProject, setSavingProject] = useState(false);
 
+  // Inline 2-tap delete confirmations (no window.confirm)
+  const [confirmDeleteProjectId, setConfirmDeleteProjectId] = useState<string | null>(null);
+  const [confirmDeleteOrderId, setConfirmDeleteOrderId] = useState<string | null>(null);
+  const [orderFilter, setOrderFilter] = useState<OrderFilter>('ALL');
+
   // Settings form state
   const [whatsappNumber, setWhatsappNumber] = useState(settings.whatsappNumber);
   const [whatsappDisplay, setWhatsappDisplay] = useState(settings.whatsappDisplay);
@@ -70,37 +82,66 @@ export function AdminDashboard() {
   const [youtubeUrl, setYoutubeUrl] = useState(settings.youtubeUrl);
   const [telegramUrl, setTelegramUrl] = useState(settings.telegramUrl);
   const [newAdminPassword, setNewAdminPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(''), 3000);
-  };
-
-  useEffect(() => {
-    const loadAll = async () => {
-      const [projData, ordData] = await Promise.all([fetchProjectsData(), fetchOrders()]);
-      setProjects(projData.projects);
-      setSettings(projData.settings);
-      setWhatsappNumber(projData.settings.whatsappNumber);
-      setWhatsappDisplay(projData.settings.whatsappDisplay);
-      setFacebookUrl(projData.settings.facebookUrl);
-      setYoutubeUrl(projData.settings.youtubeUrl);
-      setTelegramUrl(projData.settings.telegramUrl);
-      setOrders(ordData);
-    };
-    loadAll();
+    setTimeout(() => setToast(''), 3200);
   }, []);
 
+  const handleApiError = useCallback(
+    (err: unknown, fallback: string) => {
+      if (err instanceof AdminAuthError) {
+        navigate('/wcs-admin-verify', { replace: true });
+        return;
+      }
+      const message = err instanceof Error && err.message ? err.message : fallback;
+      showToast(message);
+    },
+    [navigate, showToast]
+  );
+
+  const loadAll = useCallback(
+    async (withIndicator = false) => {
+      if (withIndicator) setRefreshing(true);
+      try {
+        const session = await fetchAdminSession();
+        setUsingEnvPassword(Boolean(session.usingEnv));
+
+        const [projData, ordData] = await Promise.all([fetchProjectsData(), fetchOrders()]);
+        setProjects(projData.projects);
+        setSettings(projData.settings);
+        setWhatsappNumber(projData.settings.whatsappNumber);
+        setWhatsappDisplay(projData.settings.whatsappDisplay);
+        setFacebookUrl(projData.settings.facebookUrl);
+        setYoutubeUrl(projData.settings.youtubeUrl);
+        setTelegramUrl(projData.settings.telegramUrl);
+        setOrders(ordData);
+        if (withIndicator) showToast('তথ্য রিফ্রেশ করা হয়েছে!');
+      } catch (err) {
+        handleApiError(err, 'ডেটা লোড করা যায়নি।');
+      } finally {
+        if (withIndicator) setRefreshing(false);
+      }
+    },
+    [handleApiError, showToast]
+  );
+
+  useEffect(() => {
+    loadAll(false);
+  }, [loadAll]);
+
   const handleLogout = () => {
-    localStorage.removeItem('wcs_admin_access');
-    navigate('/');
+    logoutAdmin();
+    navigate('/', { replace: true });
   };
 
   const resetProjectForm = () => {
     setEditingId(null);
     setName('');
     setLogoUrl('');
+    setPreviewBroken(false);
     setWebsiteUrl('');
     setCategory('');
     setPrice('');
@@ -115,11 +156,13 @@ export function AdminDashboard() {
     try {
       const url = await uploadLogoFile(file);
       setLogoUrl(url);
+      setPreviewBroken(false);
       showToast('লোগো আপলোড সফল হয়েছে!');
-    } catch {
-      showToast('লোগো আপলোড করা যায়নি, অনুগ্রহ করে আবার চেষ্টা করুন।');
+    } catch (err) {
+      handleApiError(err, 'লোগো আপলোড করা যায়নি, অনুগ্রহ করে আবার চেষ্টা করুন।');
     } finally {
       setUploadingLogo(false);
+      e.target.value = '';
     }
   };
 
@@ -140,7 +183,7 @@ export function AdminDashboard() {
           category,
           price,
           description,
-          status
+          status,
         });
         setProjects(updated);
         showToast('প্রজেক্ট আপডেট করা হয়েছে!');
@@ -152,14 +195,14 @@ export function AdminDashboard() {
           category,
           price,
           description,
-          status
+          status,
         });
         setProjects(created);
         showToast('নতুন প্রজেক্ট ওয়েবসাইটে যুক্ত করা হয়েছে!');
       }
       resetProjectForm();
-    } catch (err: any) {
-      showToast(err?.message || 'সেভ করতে সমস্যা হয়েছে।');
+    } catch (err) {
+      handleApiError(err, 'সেভ করতে সমস্যা হয়েছে।');
     } finally {
       setSavingProject(false);
     }
@@ -169,11 +212,13 @@ export function AdminDashboard() {
     setEditingId(proj.id);
     setName(proj.name);
     setLogoUrl(proj.logoUrl);
+    setPreviewBroken(false);
     setWebsiteUrl(proj.websiteUrl);
     setCategory(proj.category || '');
     setPrice(proj.price || '');
     setDescription(proj.description || '');
     setStatus(proj.status);
+    setConfirmDeleteProjectId(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -181,10 +226,11 @@ export function AdminDashboard() {
     try {
       const updated = await deleteProject(id);
       setProjects(updated);
+      setConfirmDeleteProjectId(null);
       if (editingId === id) resetProjectForm();
       showToast('প্রজেক্ট মুছে ফেলা হয়েছে।');
-    } catch {
-      showToast('ডিলিট করতে সমস্যা হয়েছে।');
+    } catch (err) {
+      handleApiError(err, 'ডিলিট করতে সমস্যা হয়েছে।');
     }
   };
 
@@ -194,8 +240,8 @@ export function AdminDashboard() {
       const updated = await updateProject(proj.id, { status: nextStatus });
       setProjects(updated);
       showToast(nextStatus === 'Active' ? 'প্রজেক্টটি এখন লাইভ!' : 'প্রজেক্টটি হাইড করা হয়েছে।');
-    } catch {
-      showToast('স্ট্যাটাস পরিবর্তন করা যায়নি।');
+    } catch (err) {
+      handleApiError(err, 'স্ট্যাটাস পরিবর্তন করা যায়নি।');
     }
   };
 
@@ -207,7 +253,11 @@ export function AdminDashboard() {
     copy.splice(target, 0, moved);
     const reordered = copy.map((p, idx) => ({ ...p, order: idx + 1 }));
     setProjects(reordered);
-    await reorderProjects(reordered);
+    try {
+      await reorderProjects(reordered);
+    } catch (err) {
+      handleApiError(err, 'ক্রম পরিবর্তন সেভ করা যায়নি।');
+    }
   };
 
   const handleOrderStatusChange = async (orderId: string, nextStatus: ProjectOrder['status']) => {
@@ -215,8 +265,8 @@ export function AdminDashboard() {
       const updated = await updateOrderStatus(orderId, nextStatus);
       setOrders(updated);
       showToast('অর্ডার স্ট্যাটাস আপডেট হয়েছে।');
-    } catch {
-      showToast('আপডেট করা যায়নি।');
+    } catch (err) {
+      handleApiError(err, 'আপডেট করা যায়নি।');
     }
   };
 
@@ -224,14 +274,20 @@ export function AdminDashboard() {
     try {
       const updated = await deleteOrder(orderId);
       setOrders(updated);
+      setConfirmDeleteOrderId(null);
       showToast('অর্ডার ডিলিট করা হয়েছে।');
-    } catch {
-      showToast('ডিলিট করা যায়নি।');
+    } catch (err) {
+      handleApiError(err, 'ডিলিট করা যায়নি।');
     }
   };
 
   const handleSettingsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (newAdminPassword.trim() && newAdminPassword.trim().length < 6) {
+      showToast('নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।');
+      return;
+    }
+
     setSavingSettings(true);
     try {
       const updated = await updateSiteSettings({
@@ -240,25 +296,29 @@ export function AdminDashboard() {
         facebookUrl,
         youtubeUrl,
         telegramUrl,
-        ...(newAdminPassword.trim() ? { adminPassword: newAdminPassword.trim() } : {})
+        ...(!usingEnvPassword && newAdminPassword.trim()
+          ? { adminPassword: newAdminPassword.trim() }
+          : {}),
       });
       setSettings(updated);
       setNewAdminPassword('');
       showToast('সাইট সেটিংস সেভ করা হয়েছে!');
-    } catch {
-      showToast('সেটিংস সেভ করা যায়নি।');
+    } catch (err) {
+      handleApiError(err, 'সেটিংস সেভ করা যায়নি।');
     } finally {
       setSavingSettings(false);
     }
   };
 
-  const pendingCount = orders.filter(o => o.status === 'Pending').length;
+  const pendingCount = orders.filter((o) => o.status === 'Pending').length;
+  const filteredOrders =
+    orderFilter === 'ALL' ? orders : orders.filter((o) => o.status === orderFilter);
 
   return (
     <div className="min-h-screen bg-[#F0F5FF] text-[#061B59]">
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed top-4 right-4 z-50 bg-[#061B59] text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2 text-xs sm:text-sm font-bold border border-[#00C8FF]/40">
+        <div className="fixed top-4 right-4 z-50 bg-[#061B59] text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2 text-xs sm:text-sm font-bold border border-[#00C8FF]/40 max-w-[calc(100vw-2rem)]">
           <CheckCircle2 className="w-4 h-4 text-[#00C8FF] shrink-0" />
           <span>{toast}</span>
         </div>
@@ -266,30 +326,46 @@ export function AdminDashboard() {
 
       {/* Top Admin Header */}
       <header className="sticky top-0 z-40 bg-white border-b border-blue-100 shadow-xs">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <img src="/logo.png" alt="Web Code Studio" className="h-9 w-auto object-contain shrink-0" />
             <div className="min-w-0">
               <div className="text-sm sm:text-base font-black text-[#061B59] truncate">
                 WEB CODE STUDIO — অ্যাডমিন প্যানেল
               </div>
-              <div className="text-[11px] text-slate-500">প্রজেক্ট লোগো, ওয়েবসাইট URL ও অর্ডার ম্যানেজমেন্ট</div>
+              <div className="text-[11px] text-slate-500 truncate">
+                প্রজেক্ট লোগো, ওয়েবসাইট URL ও অর্ডার ম্যানেজমেন্ট
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => loadAll(true)}
+              disabled={refreshing}
+              className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-[#061B59] text-xs font-bold px-2.5 sm:px-3 py-2 rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+              title="রিফ্রেশ করুন"
+              aria-label="রিফ্রেশ করুন"
+            >
+              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+              <span className="hidden md:inline">রিফ্রেশ</span>
+            </button>
+
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 bg-blue-50 hover:bg-blue-100 text-[#0755F5] text-xs font-bold px-3 py-2 rounded-xl transition-colors"
+              className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center gap-1.5 bg-blue-50 hover:bg-blue-100 text-[#0755F5] text-xs font-bold px-2.5 sm:px-3 py-2 rounded-xl transition-colors"
+              title="লাইভ সাইট দেখুন"
             >
               <Globe className="w-4 h-4" />
-              <span className="hidden sm:inline">লাইভ সাইট দেখুন</span>
+              <span className="hidden sm:inline">লাইভ সাইট</span>
             </Link>
 
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold px-3 py-2 rounded-xl transition-colors cursor-pointer"
+              className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold px-2.5 sm:px-3 py-2 rounded-xl transition-colors cursor-pointer"
+              title="লগআউট"
             >
               <LogOut className="w-4 h-4" />
               <span className="hidden sm:inline">লগআউট</span>
@@ -302,7 +378,7 @@ export function AdminDashboard() {
           <button
             type="button"
             onClick={() => setActiveTab('projects')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${
+            className={`min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${
               activeTab === 'projects'
                 ? 'bg-[#0755F5] text-white shadow-md shadow-blue-500/25'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -315,7 +391,7 @@ export function AdminDashboard() {
           <button
             type="button"
             onClick={() => setActiveTab('orders')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${
+            className={`min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${
               activeTab === 'orders'
                 ? 'bg-[#0755F5] text-white shadow-md shadow-blue-500/25'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -333,7 +409,7 @@ export function AdminDashboard() {
           <button
             type="button"
             onClick={() => setActiveTab('settings')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${
+            className={`min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer ${
               activeTab === 'settings'
                 ? 'bg-[#0755F5] text-white shadow-md shadow-blue-500/25'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -350,9 +426,9 @@ export function AdminDashboard() {
         {/* TAB 1: PROJECTS UPLOAD & MANAGEMENT */}
         {activeTab === 'projects' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Upload / Edit Form */}
+            {/* Upload / Edit Form (sticky only on large desktop screens so mobile never overlaps) */}
             <div className="lg:col-span-5">
-              <div className="bg-white rounded-3xl border border-blue-100 shadow-sm p-5 sm:p-6 sticky top-32">
+              <div className="bg-white rounded-3xl border border-blue-100 shadow-sm p-5 sm:p-6 lg:sticky lg:top-32">
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="text-lg font-black text-[#061B59]">
                     {editingId ? 'প্রজেক্ট এডিট করুন' : 'নতুন প্রজেক্ট আপলোড করুন'}
@@ -373,8 +449,13 @@ export function AdminDashboard() {
                   {/* Live Circular Logo Preview */}
                   <div className="flex items-center gap-4 p-3 bg-[#F4F8FF] rounded-2xl border border-blue-100">
                     <div className="w-16 h-16 rounded-full bg-white border border-blue-100 shadow-md p-2 flex items-center justify-center shrink-0 overflow-hidden">
-                      {logoUrl ? (
-                        <img src={logoUrl} alt="Preview" className="w-full h-full object-contain rounded-full" />
+                      {logoUrl && !previewBroken ? (
+                        <img
+                          src={logoUrl}
+                          alt="Preview"
+                          onError={() => setPreviewBroken(true)}
+                          className="w-full h-full object-contain rounded-full"
+                        />
                       ) : (
                         <span className="text-[10px] text-slate-400 font-bold text-center">লোগো প্রিভিউ</span>
                       )}
@@ -385,13 +466,13 @@ export function AdminDashboard() {
                         <span>{uploadingLogo ? 'আপলোড হচ্ছে...' : 'লোগো ছবি আপলোড দিন'}</span>
                         <input
                           type="file"
-                          accept="image/*"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
                           onChange={handleLogoFileChange}
                           className="hidden"
                         />
                       </label>
                       <p className="text-[10px] text-slate-500 mt-1">
-                        PNG, JPG, SVG বা WEBP (হোমপেজে গোল লোগো হিসেবে দেখাবে)
+                        PNG, JPG, WEBP বা GIF (হোমপেজে গোল লোগো হিসেবে দেখাবে)
                       </p>
                     </div>
                   </div>
@@ -404,7 +485,10 @@ export function AdminDashboard() {
                       type="text"
                       required
                       value={logoUrl}
-                      onChange={(e) => setLogoUrl(e.target.value)}
+                      onChange={(e) => {
+                        setLogoUrl(e.target.value);
+                        setPreviewBroken(false);
+                      }}
                       placeholder="/uploads/logo.png অথবা https://..."
                       className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-[#0755F5]"
                     />
@@ -461,6 +545,20 @@ export function AdminDashboard() {
                     </div>
                   </div>
 
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-[#061B59] mb-1">স্ট্যাটাস</label>
+                      <select
+                        value={status}
+                        onChange={(e) => setStatus(e.target.value as 'Active' | 'Inactive')}
+                        className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-[#0755F5] font-bold text-[#061B59]"
+                      >
+                        <option value="Active">লাইভ (সবার জন্য দৃশ্যমান)</option>
+                        <option value="Inactive">হাইড (লুকানো)</option>
+                      </select>
+                    </div>
+                  </div>
+
                   <div>
                     <label className="block text-xs font-bold text-[#061B59] mb-1">সংক্ষিপ্ত বিবরণ (ঐচ্ছিক)</label>
                     <textarea
@@ -494,7 +592,7 @@ export function AdminDashboard() {
 
               {projects.length === 0 ? (
                 <div className="bg-white rounded-3xl p-8 text-center border border-blue-100 text-slate-500 text-sm">
-                  এখনো কোনো প্রজেক্ট নেই। বাম পাশের ফর্ম থেকে প্রথম প্রজেক্ট যুক্ত করুন।
+                  এখনো কোনো প্রজেক্ট নেই। ফর্ম থেকে প্রথম প্রজেক্ট যুক্ত করুন।
                 </div>
               ) : (
                 projects.map((proj, index) => (
@@ -504,13 +602,17 @@ export function AdminDashboard() {
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
                       <div className="w-14 h-14 rounded-full bg-white border border-blue-100 shadow-md p-2 flex items-center justify-center shrink-0 overflow-hidden">
-                        <img src={proj.logoUrl} alt={proj.name} className="w-full h-full object-contain rounded-full" />
+                        <img
+                          src={proj.logoUrl}
+                          alt={proj.name}
+                          className="w-full h-full object-contain rounded-full"
+                        />
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <h4 className="font-black text-[#061B59] text-sm sm:text-base truncate">{proj.name}</h4>
                           <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
                               proj.status === 'Active'
                                 ? 'bg-emerald-50 text-emerald-700'
                                 : 'bg-slate-100 text-slate-500'
@@ -538,13 +640,14 @@ export function AdminDashboard() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 justify-end shrink-0">
+                    <div className="flex items-center gap-1.5 justify-end shrink-0 flex-wrap">
                       <button
                         type="button"
                         onClick={() => handleMove(index, -1)}
                         disabled={index === 0}
-                        className="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-30 text-slate-600 cursor-pointer"
+                        className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-30 text-slate-600 cursor-pointer"
                         title="উপরে নিন"
+                        aria-label="উপরে নিন"
                       >
                         <ArrowUp className="w-4 h-4" />
                       </button>
@@ -552,35 +655,58 @@ export function AdminDashboard() {
                         type="button"
                         onClick={() => handleMove(index, 1)}
                         disabled={index === projects.length - 1}
-                        className="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-30 text-slate-600 cursor-pointer"
+                        className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-30 text-slate-600 cursor-pointer"
                         title="নিচে নিন"
+                        aria-label="নিচে নিন"
                       >
                         <ArrowDown className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
                         onClick={() => handleToggleStatus(proj)}
-                        className="p-2 rounded-xl bg-slate-50 hover:bg-blue-50 text-slate-600 hover:text-[#0755F5] cursor-pointer"
+                        className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl bg-slate-50 hover:bg-blue-50 text-slate-600 hover:text-[#0755F5] cursor-pointer"
                         title={proj.status === 'Active' ? 'হাইড করুন' : 'লাইভ করুন'}
+                        aria-label={proj.status === 'Active' ? 'হাইড করুন' : 'লাইভ করুন'}
                       >
                         {proj.status === 'Active' ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
                       </button>
                       <button
                         type="button"
                         onClick={() => startEditing(proj)}
-                        className="p-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#0755F5] cursor-pointer"
+                        className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl bg-blue-50 hover:bg-blue-100 text-[#0755F5] cursor-pointer"
                         title="এডিট"
+                        aria-label="এডিট"
                       >
                         <Edit3 className="w-4 h-4" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteProject(proj.id)}
-                        className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer"
-                        title="ডিলিট"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {confirmDeleteProjectId === proj.id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteProject(proj.id)}
+                            className="min-h-[40px] px-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                          >
+                            নিশ্চিত ডিলিট
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteProjectId(null)}
+                            className="min-h-[40px] px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold cursor-pointer"
+                          >
+                            বাতিল
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteProjectId(proj.id)}
+                          className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer"
+                          title="ডিলিট"
+                          aria-label="ডিলিট"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))
@@ -592,24 +718,43 @@ export function AdminDashboard() {
         {/* TAB 2: ORDERS & TALK REQUESTS */}
         {activeTab === 'orders' && (
           <div className="space-y-4">
-            <h2 className="text-lg font-black text-[#061B59]">
-              গ্রাহকদের অর্ডার ও সরাসরি কথা বলার রিকোয়েস্ট ({orders.length})
-            </h2>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h2 className="text-lg font-black text-[#061B59]">
+                গ্রাহকদের অর্ডার ও সরাসরি কথা বলার রিকোয়েস্ট ({filteredOrders.length})
+              </h2>
 
-            {orders.length === 0 ? (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {(['ALL', 'Pending', 'In Progress', 'Completed', 'Cancelled'] as OrderFilter[]).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setOrderFilter(f)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                      orderFilter === f
+                        ? 'bg-[#0755F5] text-white'
+                        : 'bg-white text-slate-600 border border-blue-100 hover:bg-blue-50'
+                    }`}
+                  >
+                    {f === 'ALL' ? 'সব' : f}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredOrders.length === 0 ? (
               <div className="bg-white rounded-3xl p-10 text-center border border-blue-100 text-slate-500 text-sm">
-                এখনো কোনো অর্ডার বা মেসেজ আসেনি। ভিজিটররা প্রজেক্টের লোগোতে বা "কথা বলুন আমাদের সাথে" বাটনে ক্লিক করে অর্ডার করলে এখানে দেখাবে।
+                এই তালিকায় কোনো অর্ডার বা মেসেজ নেই। ভিজিটররা প্রজেক্টের লোগোতে বা "কথা বলুন আমাদের সাথে" বাটনে ক্লিক করে অর্ডার করলে এখানে দেখাবে।
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {orders.map((order) => (
+                {filteredOrders.map((order) => (
                   <div key={order.id} className="bg-white rounded-3xl p-5 border border-blue-100 shadow-xs space-y-3">
                     <div className="flex items-start justify-between gap-3">
-                      <div>
+                      <div className="min-w-0">
                         <span className="text-[10px] font-bold text-[#0755F5] uppercase">
                           {order.type === 'custom_talk' ? 'সরাসরি কথা বলার রিকোয়েস্ট' : 'প্রজেক্ট অর্ডার'} · {order.id}
                         </span>
-                        <h3 className="text-base font-black text-[#061B59] mt-0.5">{order.customerName}</h3>
+                        <h3 className="text-base font-black text-[#061B59] mt-0.5 truncate">{order.customerName}</h3>
                         <a
                           href={`tel:${order.phone}`}
                           className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0755F5] hover:underline mt-0.5"
@@ -622,7 +767,7 @@ export function AdminDashboard() {
                       <select
                         value={order.status}
                         onChange={(e) => handleOrderStatusChange(order.id, e.target.value as ProjectOrder['status'])}
-                        className="text-xs font-bold px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-[#061B59] outline-none cursor-pointer"
+                        className="text-xs font-bold px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-[#061B59] outline-none cursor-pointer"
                       >
                         <option value="Pending">Pending</option>
                         <option value="In Progress">In Progress</option>
@@ -633,7 +778,7 @@ export function AdminDashboard() {
 
                     <div className="p-3 bg-[#F4F8FF] rounded-2xl text-xs space-y-1">
                       <div className="font-bold text-[#061B59]">প্রজেক্ট: {order.projectName}</div>
-                      {order.note && <div className="text-slate-600">{order.note}</div>}
+                      {order.note && <div className="text-slate-600 break-words">{order.note}</div>}
                       <div className="text-[10px] text-slate-400">
                         {new Date(order.createdAt).toLocaleString('bn-BD')}
                       </div>
@@ -647,18 +792,38 @@ export function AdminDashboard() {
                         )}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#25D366] hover:bg-[#20ba59] text-white text-xs font-bold py-2.5 px-3 rounded-xl"
+                        className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 bg-[#25D366] hover:bg-[#20ba59] text-white text-xs font-bold py-2.5 px-3 rounded-xl"
                       >
                         <span>WhatsApp রিপ্লাই দিন</span>
                       </a>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteOrder(order.id)}
-                        className="p-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer"
-                        title="ডিলিট"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {confirmDeleteOrderId === order.id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteOrder(order.id)}
+                            className="min-h-[40px] px-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                          >
+                            নিশ্চিত
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteOrderId(null)}
+                            className="min-h-[40px] px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold cursor-pointer"
+                          >
+                            বাতিল
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteOrderId(order.id)}
+                          className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer"
+                          title="ডিলিট"
+                          aria-label="ডিলিট"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -728,14 +893,33 @@ export function AdminDashboard() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#061B59] mb-1">নতুন অ্যাডমিন পাসওয়ার্ড (পরিবর্তন করতে চাইলে লিখুন)</label>
-                <input
-                  type="password"
-                  value={newAdminPassword}
-                  onChange={(e) => setNewAdminPassword(e.target.value)}
-                  placeholder="খালি রাখলে আগের পাসওয়ার্ডই থাকবে"
-                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-[#0755F5]"
-                />
+                <label className="block text-xs font-bold text-[#061B59] mb-1">
+                  নতুন অ্যাডমিন পাসওয়ার্ড (পরিবর্তন করতে চাইলে লিখুন)
+                </label>
+                {usingEnvPassword ? (
+                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 font-medium">
+                    বর্তমানে পাসওয়ার্ডটি সার্ভারের Secrets (`ADMIN_PASSWORD`) থেকে নিয়ন্ত্রিত হচ্ছে। পরিবর্তন করতে চাইলে AI Studio Secrets থেকে আপডেট করুন।
+                  </div>
+                ) : (
+                  <div className="relative">
+                    <input
+                      type={showNewPassword ? 'text' : 'password'}
+                      value={newAdminPassword}
+                      onChange={(e) => setNewAdminPassword(e.target.value)}
+                      placeholder="কমপক্ষে ৬ অক্ষর (খালি রাখলে আগের পাসওয়ার্ডই থাকবে)"
+                      autoComplete="new-password"
+                      className="w-full pl-3.5 pr-11 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-[#0755F5]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((prev) => !prev)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-[#0755F5] cursor-pointer"
+                      aria-label={showNewPassword ? 'পাসওয়ার্ড লুকান' : 'পাসওয়ার্ড দেখুন'}
+                    >
+                      {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                )}
               </div>
 
               <button

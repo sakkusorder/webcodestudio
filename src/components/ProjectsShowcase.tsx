@@ -8,19 +8,28 @@ interface ProjectsShowcaseProps {
 }
 
 export function ProjectsShowcase({ projects, onSelectProject }: ProjectsShowcaseProps) {
-  const activeProjects = projects.filter(p => p.status !== 'Inactive');
+  const activeProjects = (Array.isArray(projects) ? projects : []).filter(
+    (p) => p && p.status !== 'Inactive'
+  );
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [activePage, setActivePage] = useState(0);
 
-  // Number of dots based on project count (at least 1, typically 3 for visual parity or proportional)
-  const totalPages = Math.max(1, Math.ceil(activeProjects.length / 5));
+  const totalPages = Math.max(1, Math.ceil(activeProjects.length / 4));
 
   const scrollByDirection = (dir: 'prev' | 'next') => {
     const el = scrollRef.current;
     if (!el) return;
-    const step = Math.max(220, el.clientWidth * 0.75);
-    const nextLeft = dir === 'next' ? el.scrollLeft + step : el.scrollLeft - step;
-    el.scrollTo({ left: nextLeft, behavior: 'smooth' });
+    const step = Math.max(200, el.clientWidth * 0.72);
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    if (maxScroll <= 0) return;
+
+    if (dir === 'next') {
+      const nextLeft = el.scrollLeft + step >= maxScroll - 8 ? 0 : el.scrollLeft + step;
+      el.scrollTo({ left: nextLeft, behavior: 'smooth' });
+    } else {
+      const prevLeft = el.scrollLeft - step <= 8 ? maxScroll : el.scrollLeft - step;
+      el.scrollTo({ left: prevLeft, behavior: 'smooth' });
+    }
   };
 
   const handleScroll = () => {
@@ -47,117 +56,133 @@ export function ProjectsShowcase({ projects, onSelectProject }: ProjectsShowcase
   const dotCount = Math.max(3, totalPages);
 
   return (
-    <section id="projects-section" className="w-full max-w-6xl mx-auto px-3 sm:px-6 pt-6 sm:pt-10 pb-4 scroll-mt-20">
-      {/* Section Header matching reference screenshot */}
-      <div className="text-center space-y-2 mb-6 sm:mb-8">
-        <span className="inline-block bg-gradient-to-r from-[#0755F5] to-[#00A6FF] text-white text-[11px] sm:text-xs font-bold px-4 py-1 rounded-full shadow-sm">
-          Our Projects
-        </span>
+    <section id="projects-section" className="w-full max-w-6xl mx-auto px-3 sm:px-6 pt-2 sm:pt-4 pb-2 scroll-mt-20">
+      {/* Refined Editorial Section Header */}
+      <div className="text-center space-y-1 mb-3.5 sm:mb-5">
+        <div className="text-[11px] sm:text-xs font-extrabold tracking-[0.18em] uppercase text-[#0755F5]">
+          Selected Client Portfolio
+        </div>
 
-        <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-[#061B59] tracking-tight">
-          আমাদের তৈরি করা <span className="text-[#0755F5]">প্রজেক্টসমূহ</span>
+        <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-[#061B59] tracking-tight [text-wrap:balance]">
+          আমাদের গড়া{' '}
+          <span className="bg-gradient-to-r from-[#0755F5] to-[#00A3FF] bg-clip-text text-transparent">
+            আধুনিক ওয়েব পোর্টফোলিও
+          </span>
         </h2>
 
         <div className="flex items-center justify-center gap-3 pt-0.5">
-          <div className="h-[1.5px] w-12 sm:w-20 bg-gradient-to-r from-transparent to-[#0755F5]/60" />
-          <span className="text-xs sm:text-sm font-bold text-[#061B59]/80">Our Recent Works</span>
-          <div className="h-[1.5px] w-12 sm:w-20 bg-gradient-to-l from-transparent to-[#0755F5]/60" />
+          <div className="h-[1.5px] w-10 sm:w-20 bg-gradient-to-r from-transparent to-[#0755F5]/60" />
+          <span className="text-xs sm:text-sm font-bold text-[#061B59]/75">Live Client Platforms</span>
+          <div className="h-[1.5px] w-10 sm:w-20 bg-gradient-to-l from-transparent to-[#0755F5]/60" />
         </div>
       </div>
 
-      {/* Circular Logos Carousel */}
+      {/* Snug Showcase Stage Container */}
       {activeProjects.length === 0 ? (
-        <div className="text-center py-10 px-4 bg-white rounded-3xl border border-blue-100 shadow-xs">
-          <p className="text-sm font-bold text-[#061B59]">এখনো কোনো প্রজেক্ট আপলোড করা হয়নি।</p>
-          <p className="text-xs text-slate-500 mt-1">অ্যাডমিন প্যানেল থেকে নতুন প্রজেক্টের লোগো ও ওয়েবসাইট লিংক আপলোড করুন।</p>
+        <div className="max-w-3xl mx-auto text-center py-7 px-4 bg-[#F5F9FF] rounded-3xl border border-blue-200/70 shadow-xs">
+          <p className="text-sm font-bold text-[#061B59]">এখনো কোনো ব্র্যান্ড প্রদর্শনের জন্য যুক্ত করা হয়নি।</p>
+          <p className="text-xs text-slate-500 mt-1">শীঘ্রই আমাদের নতুন প্রজেক্টসমূহ এখানে যুক্ত করা হবে।</p>
         </div>
       ) : (
-        <div className="relative flex items-center">
-          {/* Left Arrow Button */}
-          <button
-            type="button"
-            onClick={() => scrollByDirection('prev')}
-            className="shrink-0 z-10 w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white hover:bg-blue-50 border border-blue-100 shadow-md flex items-center justify-center text-[#061B59] hover:text-[#0755F5] active:scale-90 transition-all cursor-pointer"
-            aria-label="Previous projects"
-          >
-            <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
-          </button>
+        <div
+          className="relative max-w-4xl mx-auto rounded-2xl sm:rounded-3xl bg-gradient-to-b from-[#F4F9FF] via-white to-[#EEF5FF] border border-[#0755F5]/20 shadow-[0_10px_30px_rgba(7,85,245,0.09)] px-2 sm:px-4 pt-3 pb-3.5 sm:pt-4 sm:pb-4 overflow-hidden"
+        >
+          {/* Subtle Ambient Radial Glow */}
+          <div className="absolute inset-x-1/4 top-1/2 -translate-y-1/2 h-24 bg-[#00C8FF]/10 blur-2xl rounded-full pointer-events-none" />
 
-          {/* Scrollable Row of Circular Logo Buttons */}
-          <div
-            ref={scrollRef}
-            onScroll={handleScroll}
-            className="flex-1 flex items-center justify-start sm:justify-center gap-3 sm:gap-5 overflow-x-auto px-2.5 sm:px-4 py-4 scroll-smooth snap-x snap-mandatory [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {activeProjects.map((project) => (
-              <button
-                key={project.id}
-                type="button"
-                onClick={() => onSelectProject(project)}
-                title={`${project.name} — ওয়েবসাইট ও অর্ডার অপশন দেখুন`}
-                aria-label={`${project.name} ওপেন বা অর্ডার করুন`}
-                className="snap-center shrink-0 w-[68px] h-[68px] min-[390px]:w-[74px] min-[390px]:h-[74px] sm:w-24 sm:h-24 md:w-28 md:h-28 rounded-full bg-white border border-blue-100/90 shadow-[0_6px_22px_rgba(7,85,245,0.12)] hover:shadow-[0_10px_28px_rgba(7,85,245,0.25)] hover:border-[#0755F5] hover:-translate-y-1 active:scale-95 p-2 sm:p-3 flex items-center justify-center transition-all cursor-pointer overflow-hidden group"
-              >
-                <img
-                  src={project.logoUrl}
-                  alt={project.name}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-contain rounded-full transition-transform duration-200 group-hover:scale-105"
-                  onError={(e) => {
-                    const target = e.currentTarget;
-                    target.style.display = 'none';
-                    const fallback = target.nextElementSibling as HTMLElement | null;
-                    if (fallback) fallback.style.display = 'flex';
-                  }}
-                />
-                <span
-                  style={{ display: 'none' }}
-                  className="w-full h-full rounded-full bg-blue-50 text-[#0755F5] font-black text-xs sm:text-sm items-center justify-center text-center px-1"
+          <div className="relative z-10 flex items-center gap-1 sm:gap-2">
+            {/* Left Arrow Button */}
+            <button
+              type="button"
+              onClick={() => scrollByDirection('prev')}
+              className="shrink-0 z-10 min-w-[38px] min-h-[38px] sm:w-10 sm:h-10 rounded-full bg-white hover:bg-[#0755F5] text-[#061B59] hover:text-white border border-blue-200/80 hover:border-[#0755F5] shadow-sm shadow-blue-900/10 flex items-center justify-center active:scale-90 transition-all cursor-pointer"
+              aria-label="পূর্ববর্তী প্রজেক্ট"
+            >
+              <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
+            </button>
+
+            {/* Scrollable Row of Circular Logo Medallions */}
+            <div
+              ref={scrollRef}
+              onScroll={handleScroll}
+              className={`flex-1 flex items-center ${
+                activeProjects.length <= 5 ? 'justify-start sm:justify-evenly' : 'justify-start'
+              } gap-2.5 min-[390px]:gap-3.5 sm:gap-4 overflow-x-auto px-1.5 sm:px-3 py-1.5 scroll-smooth snap-x snap-mandatory [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden`}
+            >
+              {activeProjects.map((project) => (
+                <button
+                  key={project.id}
+                  type="button"
+                  onClick={() => onSelectProject(project)}
+                  title={`${project.name} — লাইভ ওয়েবসাইট ও অর্ডার অপশন দেখুন`}
+                  aria-label={`${project.name} ভিজিট বা অর্ডার করুন`}
+                  className="snap-center shrink-0 w-[68px] h-[68px] min-[390px]:w-[74px] min-[390px]:h-[74px] sm:w-24 sm:h-24 md:w-28 md:h-28 rounded-full p-[2.5px] bg-gradient-to-br from-[#0755F5]/25 via-[#00C8FF]/20 to-blue-100 hover:from-[#0755F5] hover:to-[#00C8FF] shadow-[0_6px_18px_rgba(7,85,245,0.12)] hover:shadow-[0_12px_26px_rgba(7,85,245,0.24)] hover:-translate-y-1 active:scale-95 transition-all duration-200 cursor-pointer group"
                 >
-                  {project.name.slice(0, 8)}
-                </span>
-              </button>
-            ))}
+                  <span className="w-full h-full rounded-full bg-white p-2 sm:p-2.5 flex items-center justify-center overflow-hidden">
+                    <img
+                      src={project.logoUrl}
+                      alt={project.name}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-contain rounded-full transition-transform duration-200 group-hover:scale-105"
+                      onError={(e) => {
+                        const target = e.currentTarget;
+                        target.style.display = 'none';
+                        const fallback = target.nextElementSibling as HTMLElement | null;
+                        if (fallback) fallback.style.display = 'flex';
+                      }}
+                    />
+                    <span
+                      style={{ display: 'none' }}
+                      className="w-full h-full rounded-full bg-blue-50 text-[#0755F5] font-black text-xs sm:text-sm items-center justify-center text-center px-1"
+                    >
+                      {project.name.slice(0, 8)}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            {/* Right Arrow Button */}
+            <button
+              type="button"
+              onClick={() => scrollByDirection('next')}
+              className="shrink-0 z-10 min-w-[38px] min-h-[38px] sm:w-10 sm:h-10 rounded-full bg-white hover:bg-[#0755F5] text-[#061B59] hover:text-white border border-blue-200/80 hover:border-[#0755F5] shadow-sm shadow-blue-900/10 flex items-center justify-center active:scale-90 transition-all cursor-pointer"
+              aria-label="পরবর্তী প্রজেক্ট"
+            >
+              <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
+            </button>
           </div>
 
-          {/* Right Arrow Button */}
-          <button
-            type="button"
-            onClick={() => scrollByDirection('next')}
-            className="shrink-0 z-10 w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white hover:bg-blue-50 border border-blue-100 shadow-md flex items-center justify-center text-[#061B59] hover:text-[#0755F5] active:scale-90 transition-all cursor-pointer"
-            aria-label="Next projects"
-          >
-            <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
-          </button>
+          {/* Elongated Active Pagination Indicator Dots */}
+          <div className="relative z-10 flex justify-center items-center gap-2 mt-1.5">
+            {Array.from({ length: dotCount }).map((_, idx) => {
+              const isCurrent = idx === (activePage % dotCount);
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => jumpToPage(Math.min(idx, totalPages - 1))}
+                  className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
+                    isCurrent
+                      ? 'w-6 bg-gradient-to-r from-[#0755F5] to-[#00C8FF]'
+                      : 'w-2 bg-blue-200 hover:bg-blue-400'
+                  }`}
+                  aria-label={`Page ${idx + 1}`}
+                />
+              );
+            })}
+          </div>
         </div>
       )}
 
-      {/* Pagination Dots */}
-      <div className="flex justify-center items-center gap-2 mt-1">
-        {Array.from({ length: dotCount }).map((_, idx) => {
-          const isCurrent = idx === (activePage % dotCount);
-          return (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => jumpToPage(Math.min(idx, totalPages - 1))}
-              className={`rounded-full transition-all cursor-pointer ${
-                isCurrent ? 'w-2.5 h-2.5 bg-[#0755F5]' : 'w-2 h-2 bg-blue-200 hover:bg-blue-300'
-              }`}
-              aria-label={`Page ${idx + 1}`}
-            />
-          );
-        })}
-      </div>
-
-      {/* Info Hint Bar matching reference screenshot */}
-      <div className="mt-5 max-w-2xl mx-auto">
-        <div className="bg-[#EEF4FF] border border-blue-100 rounded-full px-4 py-2.5 flex items-center justify-center gap-2 text-center shadow-2xs">
-          <span className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-[#0755F5] text-white flex items-center justify-center shrink-0">
+      {/* Refined Instruction Bar */}
+      <div className="mt-3 max-w-2xl mx-auto">
+        <div className="bg-[#F2F7FF] border border-blue-100 rounded-2xl px-3.5 py-2 flex items-center justify-center gap-2 text-center">
+          <span className="w-5 h-5 rounded-full bg-[#0755F5] text-white flex items-center justify-center shrink-0">
             <Info className="w-3 h-3" />
           </span>
-          <p className="text-[11px] sm:text-xs font-semibold text-[#061B59]/80">
-            প্রজেক্টের লোগোতে ক্লিক করলে ওয়েবসাইট ওপেন ও অর্ডার করার অপশন খুলবে।
+          <p className="text-[11px] sm:text-xs font-semibold text-[#061B59]/85 leading-snug">
+            যেকোনো ব্র্যান্ড লোগোতে ট্যাপ করে লাইভ ওয়েবসাইট ভিজিট করুন অথবা অনুরূপ কাস্টম সল্যুশন অর্ডার করুন।
           </p>
         </div>
       </div>

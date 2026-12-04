@@ -122,11 +122,11 @@ export function ProjectActionModal({ project, settings, onClose }: ProjectAction
                 className="w-full flex items-center justify-center gap-2.5 bg-gradient-to-r from-[#0755F5] to-[#0099FF] hover:brightness-105 text-white font-bold py-3.5 px-5 rounded-2xl shadow-lg shadow-blue-500/25 transition-all text-sm"
               >
                 <ExternalLink className="w-4 h-4" />
-                <span>ওয়েবসাইট ওপেন করুন</span>
+                <span>লাইভ ওয়েবসাইট ভিজিট করুন</span>
               </a>
             ) : (
               <div className="w-full text-center py-3 px-4 rounded-2xl bg-slate-100 text-slate-500 text-xs font-semibold">
-                এই প্রজেক্টের কোনো ওয়েবসাইট লিংক যুক্ত করা হয়নি
+                এই প্রজেক্টের লাইভ লিংক এখনো সংযুক্ত করা হয়নি
               </div>
             )}
 
@@ -136,7 +136,7 @@ export function ProjectActionModal({ project, settings, onClose }: ProjectAction
               className="w-full flex items-center justify-center gap-2.5 bg-[#061B59] hover:bg-[#0b2778] text-white font-bold py-3.5 px-5 rounded-2xl shadow-md transition-all text-sm cursor-pointer"
             >
               <ShoppingCart className="w-4 h-4" />
-              <span>এই রকম ওয়েবসাইট অর্ডার করুন</span>
+              <span>অনুরূপ প্রজেক্ট অর্ডার করুন</span>
             </button>
 
             <a
@@ -146,7 +146,7 @@ export function ProjectActionModal({ project, settings, onClose }: ProjectAction
               className="w-full flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#20ba59] text-white font-bold py-3 px-5 rounded-2xl shadow-sm transition-all text-sm"
             >
               <MessageCircleMore className="w-4 h-4" />
-              <span>সরাসরি WhatsApp-এ কথা বলুন</span>
+              <span>WhatsApp-এ বিস্তারিত জানুন</span>
             </a>
           </div>
         )}
@@ -170,7 +170,7 @@ export function ProjectActionModal({ project, settings, onClose }: ProjectAction
             )}
 
             <div>
-              <label className="block text-xs font-bold text-[#061B59] mb-1">আপনার নাম *</label>
+              <label className="block text-xs font-bold text-[#061B59] mb-1">আপনার সম্পূর্ণ নাম *</label>
               <input
                 type="text"
                 required
@@ -194,12 +194,12 @@ export function ProjectActionModal({ project, settings, onClose }: ProjectAction
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#061B59] mb-1">আপনার চাহিদা / বিস্তারিত (ঐচ্ছিক)</label>
+              <label className="block text-xs font-bold text-[#061B59] mb-1">প্রজেক্টের ধরন ও প্রয়োজনীয় ফিচার (ঐচ্ছিক)</label>
               <textarea
                 rows={3}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="আপনার ব্যবসার নাম বা বিশেষ কোনো ফিচার চাইলে লিখুন..."
+                placeholder="আপনার ব্র্যান্ডের নাম বা কাঙ্ক্ষিত ফিচার সংক্ষেপে লিখুন..."
                 className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-[#0755F5]"
               />
             </div>
@@ -210,7 +210,7 @@ export function ProjectActionModal({ project, settings, onClose }: ProjectAction
               className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-[#0755F5] to-[#0099FF] hover:brightness-105 disabled:opacity-60 text-white font-bold py-3.5 px-5 rounded-2xl shadow-lg transition-all text-sm cursor-pointer"
             >
               <Send className="w-4 h-4" />
-              <span>{submitting ? 'অর্ডার পাঠানো হচ্ছে...' : 'অর্ডার কনফার্ম করুন'}</span>
+              <span>{submitting ? 'সাবমিট হচ্ছে...' : 'রিকোয়েস্ট সাবমিট করুন'}</span>
             </button>
           </form>
         )}
@@ -222,22 +222,22 @@ export function ProjectActionModal({ project, settings, onClose }: ProjectAction
               <CheckCircle2 className="w-8 h-8" />
             </div>
             <div>
-              <h4 className="text-lg font-black text-[#061B59]">আপনার অর্ডারটি গ্রহণ করা হয়েছে!</h4>
+              <h4 className="text-lg font-black text-[#061B59]">আপনার প্রজেক্ট রিকোয়েস্ট সফলভাবে গৃহীত হয়েছে!</h4>
               <p className="text-xs text-slate-600 mt-1">
-                আমাদের টিম খুব দ্রুত <span className="font-bold text-[#061B59]">{phone}</span> নম্বরে যোগাযোগ করবে।
+                আমাদের প্রজেক্ট কনসালট্যান্ট শীঘ্রই <span className="font-bold text-[#061B59]">{phone}</span> নম্বরে আপনার সাথে যোগাযোগ করবেন।
               </p>
             </div>
             <a
               href={buildWhatsAppLink(
                 settings.whatsappNumber,
-                `আসসালামু আলাইকুম, আমি "${project.name}" এর মতো একটি ওয়েবসাইট অর্ডার করেছি। নাম: ${customerName}, নম্বর: ${phone}। ${note ? `বিস্তারিত: ${note}` : ''}`
+                `আসসালামু আলাইকুম, আমি "${project.name}" এর অনুরূপ একটি ওয়েবসাইট প্রজেক্ট অর্ডার করেছি। নাম: ${customerName}, নম্বর: ${phone}। ${note ? `বিস্তারিত: ${note}` : ''}`
               )}
               target="_blank"
               rel="noopener noreferrer"
               className="w-full flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#20ba59] text-white font-bold py-3 px-4 rounded-2xl shadow-md text-sm transition-all"
             >
               <MessageCircleMore className="w-4 h-4" />
-              <span>WhatsApp-এ মেসেজ পাঠান</span>
+              <span>WhatsApp-এ সরাসরি কথা বলুন</span>
             </a>
             <button
               type="button"

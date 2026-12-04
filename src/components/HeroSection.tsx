@@ -1,19 +1,168 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, MessageCircleMore, Globe, Code2, Rocket } from 'lucide-react';
 
 interface HeroSectionProps {
   onOpenDirectTalk: () => void;
 }
 
+const VERTEX_SHADER_SRC = `
+  attribute vec2 a_pos;
+  varying vec2 v_uv;
+  void main() {
+    v_uv = vec2(a_pos.x * 0.5 + 0.5, 0.5 - a_pos.y * 0.5);
+    gl_Position = vec4(a_pos, 0.0, 1.0);
+  }
+`;
+
+const FRAGMENT_SHADER_SRC = `
+  precision mediump float;
+  uniform sampler2D u_tex;
+  varying vec2 v_uv;
+  void main() {
+    float rgbY = clamp(v_uv.y * 0.4985 + 0.0007, 0.0007, 0.499);
+    float alphaY = clamp(0.501 + v_uv.y * 0.4985, 0.501, 0.9993);
+    vec3 rgb = texture2D(u_tex, vec2(v_uv.x, rgbY)).rgb;
+    float rawAlpha = texture2D(u_tex, vec2(v_uv.x, alphaY)).r;
+    float alpha = smoothstep(0.035, 0.97, rawAlpha);
+    gl_FragColor = vec4(rgb * alpha, alpha);
+  }
+`;
+
 export function HeroSection({ onOpenDirectTalk }: HeroSectionProps) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [frameReady, setFrameReady] = useState(false);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (!video || !canvas) return;
+
+    let gl: WebGLRenderingContext | null = null;
+    try {
+      gl = canvas.getContext('webgl', {
+        alpha: true,
+        premultipliedAlpha: true,
+        antialias: true,
+      });
+    } catch {
+      return;
+    }
+    if (!gl) return;
+
+    const compileShader = (type: number, source: string) => {
+      if (!gl) return null;
+      const shader = gl.createShader(type);
+      if (!shader) return null;
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        gl.deleteShader(shader);
+        return null;
+      }
+      return shader;
+    };
+
+    const vs = compileShader(gl.VERTEX_SHADER, VERTEX_SHADER_SRC);
+    const fs = compileShader(gl.FRAGMENT_SHADER, FRAGMENT_SHADER_SRC);
+    if (!vs || !fs) return;
+
+    const program = gl.createProgram();
+    if (!program) return;
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
+
+    gl.useProgram(program);
+
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
+      gl.STATIC_DRAW
+    );
+
+    const posLoc = gl.getAttribLocation(program, 'a_pos');
+    gl.enableVertexAttribArray(posLoc);
+    gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+    let rafId = 0;
+    let cancelled = false;
+    let lastTime = -1;
+    let signaledReady = false;
+
+    const renderFrame = () => {
+      if (cancelled || !gl) return;
+      try {
+        if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+          if (video.currentTime !== lastTime || !signaledReady) {
+            lastTime = video.currentTime;
+            const outW = video.videoWidth;
+            const outH = Math.floor(video.videoHeight / 2);
+            if (canvas.width !== outW || canvas.height !== outH) {
+              canvas.width = outW;
+              canvas.height = outH;
+              gl.viewport(0, 0, outW, outH);
+            }
+            gl.bindTexture(gl.TEXTURE_2D, tex);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+            gl.clearColor(0, 0, 0, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            if (!signaledReady) {
+              signaledReady = true;
+              setFrameReady(true);
+            }
+          }
+        }
+      } catch {
+        // Keep transparent poster fallback if video texture upload is blocked
+        return;
+      }
+      rafId = requestAnimationFrame(renderFrame);
+    };
+
+    const startPlayback = () => {
+      video.play().catch(() => {});
+    };
+
+    video.addEventListener('canplay', startPlayback);
+    startPlayback();
+    rafId = requestAnimationFrame(renderFrame);
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+      video.removeEventListener('canplay', startPlayback);
+      try {
+        gl?.deleteTexture(tex);
+        gl?.deleteBuffer(buffer);
+        gl?.deleteProgram(program);
+        gl?.deleteShader(vs);
+        gl?.deleteShader(fs);
+      } catch {
+        // ignore WebGL cleanup errors
+      }
+    };
+  }, []);
+
   return (
     <section className="relative w-full overflow-hidden pt-4 pb-8 sm:pt-8 sm:pb-12">
-      {/* Flowing Light Sky-Blue Wave Background matching reference image */}
+      {/* Flowing Light Sky-Blue Wave Background */}
       <div className="absolute inset-0 bg-gradient-to-br from-[#F6FAFF] via-[#E9F3FF] to-[#D9EBFF] pointer-events-none" />
       <div className="absolute -top-24 -right-20 w-80 h-80 sm:w-[460px] sm:h-[460px] rounded-full bg-[#00C8FF]/15 blur-3xl pointer-events-none" />
       <div className="absolute top-12 -left-24 w-72 h-72 rounded-full bg-[#0755F5]/10 blur-3xl pointer-events-none" />
       <svg
-        className="absolute bottom-0 inset-x-0 w-full h-28 sm:h-40 text-white pointer-events-none"
+        className="absolute bottom-0 inset-x-0 w-full h-24 sm:h-36 text-white pointer-events-none"
         viewBox="0 0 1440 160"
         preserveAspectRatio="none"
       >
@@ -80,72 +229,52 @@ export function HeroSection({ onOpenDirectTalk }: HeroSectionProps) {
           </div>
         </div>
 
-        {/* Right Column: Laptop Showcase Visual + Floating Tech Badges */}
-        <div className="w-[42%] sm:w-[44%] md:w-[46%] flex items-center justify-center relative py-4 shrink-0">
-          <div className="relative w-full max-w-[175px] sm:max-w-[300px] md:max-w-[400px]">
+        {/* Right Column: Background-Removed Transparent Video + Floating Tech Badges */}
+        <div className="w-[45%] sm:w-[46%] md:w-[49%] flex items-center justify-center relative py-1 sm:py-2 shrink-0">
+          <div className="relative w-full max-w-[195px] sm:max-w-[335px] md:max-w-[440px]">
             
             {/* Floating Code Badge Top-Left */}
-            <div className="absolute -top-3 left-1 sm:-top-5 sm:left-6 z-20 w-8 h-8 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-[#0755F5] to-[#0099FF] text-white shadow-lg shadow-blue-500/30 flex items-center justify-center -rotate-6">
-              <Code2 className="w-4 h-4 sm:w-6 sm:h-6" />
+            <div className="absolute -top-1 -left-1 sm:-top-2 sm:-left-2 z-20 w-7 h-7 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-[#0755F5] to-[#0099FF] text-white shadow-lg shadow-blue-500/30 flex items-center justify-center -rotate-6">
+              <Code2 className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
             </div>
 
             {/* Floating W/CMS Badge Top-Right */}
-            <div className="absolute -top-2 -right-1 sm:-top-4 sm:right-2 z-20 w-8 h-8 sm:w-12 sm:h-12 rounded-xl bg-white border border-blue-100 shadow-lg flex items-center justify-center rotate-6">
-              <span className="font-serif font-black text-sm sm:text-xl text-[#0755F5] border-2 border-[#0755F5] rounded-full w-6 h-6 sm:w-8 sm:h-8 flex items-center justify-center leading-none">
+            <div className="absolute -top-2 right-1 sm:-top-3 sm:right-3 z-20 w-7 h-7 sm:w-11 sm:h-11 rounded-xl bg-white/95 border border-blue-100 shadow-lg flex items-center justify-center rotate-6">
+              <span className="font-serif font-black text-xs sm:text-lg text-[#0755F5] border-2 border-[#0755F5] rounded-full w-5 h-5 sm:w-7 sm:h-7 flex items-center justify-center leading-none">
                 W
               </span>
             </div>
 
             {/* Floating Globe Badge Bottom-Right */}
-            <div className="absolute -bottom-2 -right-1 sm:bottom-2 sm:right-0 z-20 w-8 h-8 sm:w-11 sm:h-11 rounded-xl bg-white border border-blue-100 shadow-lg flex items-center justify-center text-[#0755F5]">
-              <Globe className="w-4 h-4 sm:w-6 sm:h-6" />
+            <div className="absolute bottom-3 right-0 sm:bottom-5 sm:right-1 z-20 w-7 h-7 sm:w-10 sm:h-10 rounded-xl bg-white/95 border border-blue-100 shadow-lg flex items-center justify-center text-[#0755F5]">
+              <Globe className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
             </div>
 
-            {/* Angled Laptop Body */}
-            <div className="relative bg-slate-900 rounded-xl sm:rounded-2xl p-1.5 sm:p-2.5 shadow-2xl border border-slate-700 transform -rotate-3 hover:rotate-0 transition-transform duration-300">
-              {/* Screen Top Bar */}
-              <div className="flex items-center justify-between px-1.5 pb-1 border-b border-slate-800">
-                <div className="flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                </div>
-                <span className="text-[6px] sm:text-[9px] text-slate-400 font-mono">webcodestudio</span>
-              </div>
-
-              {/* Screen Inner Website Preview */}
-              <div className="mt-1 sm:mt-1.5 rounded-lg overflow-hidden bg-gradient-to-br from-[#062473] via-[#0755F5] to-[#00B4FF] p-2 sm:p-4 text-white aspect-[16/10] flex flex-col justify-between relative">
-                <div className="flex items-center justify-between">
-                  <img src="/logo.png" alt="WC" className="h-3.5 sm:h-6 w-auto bg-white rounded px-1 py-0.5 object-contain" />
-                  <div className="flex gap-1">
-                    <span className="w-4 sm:w-8 h-1 rounded-full bg-white/40" />
-                    <span className="w-4 sm:w-8 h-1 rounded-full bg-white/40" />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-5 gap-1.5 items-center my-auto">
-                  <div className="col-span-3 space-y-1">
-                    <div className="text-[8px] sm:text-xs md:text-sm font-black leading-tight">
-                      Grow Your Business With Us
-                    </div>
-                    <div className="h-1 w-10 sm:w-16 bg-cyan-300/80 rounded-full" />
-                    <div className="inline-block bg-white text-[#0755F5] text-[6px] sm:text-[8px] font-black px-1.5 sm:px-2.5 py-0.5 rounded-full">
-                      Launch Now
-                    </div>
-                  </div>
-                  <div className="col-span-2 bg-white/95 rounded-md p-1 sm:p-1.5 shadow-md space-y-1">
-                    <div className="h-1.5 bg-blue-500 rounded-full w-3/4" />
-                    <div className="h-5 sm:h-8 bg-blue-100 rounded flex items-center justify-center">
-                      <div className="w-3 h-3 sm:w-4 sm:h-4 rounded-full bg-[#0755F5]/20" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Laptop Silver Base */}
-            <div className="w-[112%] -ml-[6%] h-2 sm:h-3 bg-gradient-to-r from-slate-300 via-slate-100 to-slate-400 rounded-b-xl shadow-md border-t border-white transform -rotate-2">
-              <div className="w-10 sm:w-16 h-0.5 sm:h-1 bg-slate-400/70 rounded-full mx-auto mt-0.5" />
+            {/* True Transparent Cutout Video Compositor Over Hero Sky */}
+            <div className="relative aspect-[708/720] overflow-hidden">
+              <video
+                ref={videoRef}
+                src="/assets/aistudio/hero_cutout_stacked.mp4"
+                autoPlay
+                loop
+                muted
+                playsInline
+                preload="auto"
+                aria-hidden="true"
+                className="absolute w-px h-px opacity-0 pointer-events-none"
+              />
+              {!frameReady && (
+                <img
+                  src="/assets/aistudio/hero_nobg_poster.png"
+                  alt="Web Code Studio Showcase Video"
+                  className="w-full h-full object-contain block"
+                />
+              )}
+              <canvas
+                ref={canvasRef}
+                aria-label="Web Code Studio Showcase Video"
+                className={`w-full h-full block ${frameReady ? 'opacity-100' : 'opacity-0 absolute inset-0 pointer-events-none'}`}
+              />
             </div>
 
           </div>

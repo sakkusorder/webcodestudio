@@ -43,7 +43,7 @@ export function SearchModal({
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="প্রজেক্টের নাম বা ধরন দিয়ে খুঁজুন..."
+            placeholder="ব্র্যান্ড বা প্রজেক্টের ধরন লিখে খুঁজুন..."
             className="w-full pl-9 pr-9 py-1.5 text-sm sm:text-base font-medium text-[#061B59] placeholder-slate-400 focus:outline-none"
           />
           <button
@@ -58,7 +58,7 @@ export function SearchModal({
 
         <div className="flex-1 overflow-y-auto mt-4 space-y-2 pr-1">
           <div className="text-[11px] font-bold text-slate-400 mb-2">
-            আমাদের প্রজেক্টসমূহ ({filtered.length})
+            নির্বাচিত পোর্টফোলিও ({filtered.length})
           </div>
 
           {filtered.length > 0 ? (
@@ -85,7 +85,7 @@ export function SearchModal({
                     {project.name}
                   </div>
                   <div className="text-[11px] text-slate-500 truncate">
-                    {project.category || project.websiteUrl || 'ওয়েবসাইট প্রজেক্ট'}
+                    {project.category || project.websiteUrl || 'ডিজিটাল প্ল্যাটফর্ম'}
                   </div>
                 </div>
                 <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-[#0755F5] shrink-0" />
@@ -93,7 +93,7 @@ export function SearchModal({
             ))
           ) : (
             <div className="text-center py-8 space-y-3">
-              <p className="text-sm text-slate-500">কোনো প্রজেক্ট পাওয়া যায়নি</p>
+              <p className="text-sm text-slate-500">সার্চের সাথে মিলিয়ে কোনো প্রজেক্ট পাওয়া যায়নি</p>
               <button
                 type="button"
                 onClick={() => {
@@ -103,7 +103,7 @@ export function SearchModal({
                 className="inline-flex items-center gap-2 bg-[#0755F5] text-white text-xs font-bold px-4 py-2.5 rounded-full cursor-pointer"
               >
                 <MessageCircleMore className="w-4 h-4" />
-                <span>কথা বলুন আমাদের সাথে</span>
+                <span>সরাসরি পরামর্শ নিন</span>
               </button>
             </div>
           )}

@@ -59,10 +59,10 @@ export function Home() {
   };
 
   return (
-    <div className="min-h-screen bg-white text-[#061B59] flex flex-col justify-between overflow-x-hidden">
-      <div className="w-full flex-1">
-        {/* Top Floating Header inside Hero Sky */}
-        <div className="bg-gradient-to-b from-[#EDF5FF] to-[#F6FAFF] pt-2">
+    <div className="min-h-screen bg-[#061B59] text-[#061B59] flex flex-col overflow-x-hidden">
+      <div className="w-full bg-white pb-5 sm:pb-7">
+        {/* Top Floating Header */}
+        <div className="bg-gradient-to-b from-[#EDF5FF] to-[#F4F9FF] pt-1.5">
           <Header
             settings={settings}
             onOpenSearch={() => setSearchOpen(true)}
@@ -71,30 +71,30 @@ export function Home() {
           />
         </div>
 
-        {/* Hero Section */}
+        {/* Fixed Hero Section with Video Showcase */}
         <HeroSection onOpenDirectTalk={() => setDirectTalkOpen(true)} />
 
-        {/* Our Projects Logo Carousel */}
+        {/* Selected Client Portfolio Carousel */}
         <ProjectsShowcase
           projects={projects}
           onSelectProject={(project) => setSelectedProject(project)}
         />
 
-        {/* Bottom WhatsApp Contact CTA Banner */}
+        {/* Bottom WhatsApp Consultation Banner */}
         <ContactCtaBanner settings={settings} />
       </div>
 
       {/* Deep Navy Footer */}
       <Footer settings={settings} />
 
-      {/* Clicking any project logo opens Open Website / Order / Direct Talk modal */}
+      {/* Clicking any project logo opens Live Visit / Custom Order / WhatsApp modal */}
       <ProjectActionModal
         project={selectedProject}
         settings={settings}
         onClose={() => setSelectedProject(null)}
       />
 
-      {/* Clicking "কথা বলুন আমাদের সাথে" opens Direct Talk modal */}
+      {/* Clicking consultation CTA opens Direct Consultation modal */}
       <DirectTalkModal
         isOpen={directTalkOpen}
         settings={settings}

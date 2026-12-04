@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Search, Menu, X, Home, Layers, MessageSquare, ShieldCheck } from 'lucide-react';
+import { Search, Menu, X, Home, Layers, MessageSquare } from 'lucide-react';
 import { SiteSettings, buildWhatsAppLink } from '../data/projectsStore';
 
 interface HeaderProps {
@@ -114,7 +114,7 @@ export function Header({ settings, onOpenSearch, onOpenDirectTalk, onScrollToPro
                   className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-left font-bold text-[#061B59] hover:bg-blue-50 hover:text-[#0755F5] transition-colors cursor-pointer"
                 >
                   <Home className="w-5 h-5 text-[#0755F5]" />
-                  <span>হোম</span>
+                  <span>হোমপেজ</span>
                 </button>
 
                 <button
@@ -126,7 +126,7 @@ export function Header({ settings, onOpenSearch, onOpenDirectTalk, onScrollToPro
                   className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-left font-bold text-[#061B59] hover:bg-blue-50 hover:text-[#0755F5] transition-colors cursor-pointer"
                 >
                   <Layers className="w-5 h-5 text-[#00A3FF]" />
-                  <span>আমাদের তৈরি করা প্রজেক্টসমূহ</span>
+                  <span>ওয়েব পোর্টফোলিও</span>
                 </button>
 
                 <button
@@ -138,22 +138,13 @@ export function Header({ settings, onOpenSearch, onOpenDirectTalk, onScrollToPro
                   className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-left font-bold text-[#061B59] hover:bg-blue-50 hover:text-[#0755F5] transition-colors cursor-pointer"
                 >
                   <MessageSquare className="w-5 h-5 text-emerald-600" />
-                  <span>সরাসরি কথা বলুন</span>
+                  <span>সরাসরি পরামর্শ</span>
                 </button>
-
-                <Link
-                  to="/wcs-admin-verify"
-                  onClick={() => setMenuOpen(false)}
-                  className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-left font-bold text-[#061B59] hover:bg-blue-50 hover:text-[#0755F5] transition-colors"
-                >
-                  <ShieldCheck className="w-5 h-5 text-indigo-600" />
-                  <span>অ্যাডমিন প্যানেল</span>
-                </Link>
               </div>
 
               <div className="p-4 border-t border-slate-100 bg-slate-50 space-y-2.5">
                 <a
-                  href={buildWhatsAppLink(settings.whatsappNumber, 'আসসালামু আলাইকুম Web Code Studio, আমি একটি ওয়েবসাইট সম্পর্কে কথা বলতে চাই।')}
+                  href={buildWhatsAppLink(settings.whatsappNumber, 'আসসালামু আলাইকুম Web Code Studio, আমি একটি ওয়েবসাইট প্রজেক্ট নিয়ে আলোচনা করতে চাই।')}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#20ba59] text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all text-sm"
@@ -161,7 +152,7 @@ export function Header({ settings, onOpenSearch, onOpenDirectTalk, onScrollToPro
                   <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">
                     <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.711 2.598 2.669-.699c.969.54 1.777.82 2.791.82 3.181 0 5.767-2.586 5.768-5.766 0-3.18-2.587-5.766-5.768-5.766zm9.969 5.828c0 5.489-4.464 9.954-9.969 9.954-1.745 0-3.376-.456-4.795-1.248l-5.236 1.371 1.397-5.105c-.895-1.468-1.408-3.187-1.408-5.025 0-5.489 4.464-9.954 9.969-9.954 5.505 0 10.042 4.465 10.042 10.007z"/>
                   </svg>
-                  <span>WhatsApp-এ যোগাযোগ করুন</span>
+                  <span>WhatsApp-এ আলোচনা শুরু করুন</span>
                 </a>
 
                 <a
@@ -173,7 +164,7 @@ export function Header({ settings, onOpenSearch, onOpenDirectTalk, onScrollToPro
                   <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
                     <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
                   </svg>
-                  <span>ফেসবুক পেজ ভিজিট করুন</span>
+                  <span>অফিশিয়াল ফেসবুক পেজ</span>
                 </a>
               </div>
             </div>

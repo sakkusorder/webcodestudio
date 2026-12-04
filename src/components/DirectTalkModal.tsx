@@ -80,15 +80,15 @@ export function DirectTalkModal({ isOpen, settings, onClose }: DirectTalkModalPr
               <CheckCircle2 className="w-9 h-9" />
             </div>
             <div>
-              <h3 className="text-xl font-black text-[#061B59]">আপনার রিকোয়েস্ট পাঠানো হয়েছে!</h3>
+              <h3 className="text-xl font-black text-[#061B59]">আপনার কনসালটেশন বুক হয়েছে!</h3>
               <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                আমরা খুব শীঘ্রই <span className="font-bold text-[#061B59]">{phone}</span> নম্বরে সরাসরি যোগাযোগ করবো।
+                আমাদের প্রজেক্ট কনসালট্যান্ট শীঘ্রই <span className="font-bold text-[#061B59]">{phone}</span> নম্বরে সরাসরি যোগাযোগ করবেন।
               </p>
             </div>
             <a
               href={buildWhatsAppLink(
                 settings.whatsappNumber,
-                `আসসালামু আলাইকুম Web Code Studio, আমার নাম ${customerName} (${phone})। আমি ওয়েবসাইট নিয়ে কথা বলতে চাই। ${note ? `বিস্তারিত: ${note}` : ''}`
+                `আসসালামু আলাইকুম Web Code Studio, আমার নাম ${customerName} (${phone})। আমি ওয়েবসাইট প্রজেক্ট নিয়ে পরামর্শ নিতে চাই। ${note ? `বিস্তারিত: ${note}` : ''}`
               )}
               target="_blank"
               rel="noopener noreferrer"
@@ -101,9 +101,9 @@ export function DirectTalkModal({ isOpen, settings, onClose }: DirectTalkModalPr
         ) : (
           <>
             <div className="pr-8">
-              <h2 className="text-xl font-black text-[#061B59]">কথা বলুন আমাদের সাথে</h2>
-              <p className="text-xs text-slate-500 mt-1">
-                আপনার ব্যবসার জন্য যেকোনো ওয়েবসাইট তৈরি করতে সরাসরি কথা বলুন অথবা কলব্যাক রিকোয়েস্ট পাঠান।
+              <h2 className="text-xl font-black text-[#061B59]">এক্সপার্টের সাথে সরাসরি পরামর্শ</h2>
+              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                আপনার ব্যবসা বা ব্র্যান্ডের লক্ষ্য অনুযায়ী সেরা ওয়েব সল্যুশন নির্ধারণে তাৎক্ষণিক আলোচনা করুন অথবা কলব্যাক বুক করুন।
               </p>
             </div>
 
@@ -137,12 +137,12 @@ export function DirectTalkModal({ isOpen, settings, onClose }: DirectTalkModalPr
               <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
                 <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
               </svg>
-              <span>Facebook পেজে মেসেজ দিন</span>
+              <span>অফিশিয়াল Facebook পেজে মেসেজ দিন</span>
             </a>
 
             {/* Callback / Custom Order Form */}
             <form onSubmit={handleSubmit} className="mt-5 pt-4 border-t border-slate-100 space-y-3">
-              <div className="text-xs font-bold text-[#061B59]">অথবা আপনার নম্বর দিন, আমরাই কল করবো:</div>
+              <div className="text-xs font-bold text-[#061B59]">অথবা আপনার তথ্য শেয়ার করুন — আমরাই যোগাযোগ করবো:</div>
 
               {errorMsg && (
                 <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-xs font-semibold">
@@ -155,7 +155,7 @@ export function DirectTalkModal({ isOpen, settings, onClose }: DirectTalkModalPr
                 required
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="আপনার নাম *"
+                placeholder="আপনার সম্পূর্ণ নাম *"
                 className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-[#0755F5]"
               />
 
@@ -164,7 +164,7 @@ export function DirectTalkModal({ isOpen, settings, onClose }: DirectTalkModalPr
                 required
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="আপনার মোবাইল / WhatsApp নম্বর *"
+                placeholder="মোবাইল বা WhatsApp নম্বর *"
                 className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-[#0755F5]"
               />
 
@@ -172,7 +172,7 @@ export function DirectTalkModal({ isOpen, settings, onClose }: DirectTalkModalPr
                 rows={2}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="কেমন ওয়েবসাইট প্রয়োজন সংক্ষেপে লিখুন (ঐচ্ছিক)"
+                placeholder="প্রজেক্টের ধরন বা প্রত্যাশিত ফিচার সংক্ষেপে লিখুন (ঐচ্ছিক)"
                 className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-[#0755F5]"
               />
 
@@ -182,7 +182,7 @@ export function DirectTalkModal({ isOpen, settings, onClose }: DirectTalkModalPr
                 className="w-full flex items-center justify-center gap-2 bg-[#061B59] hover:bg-[#0755F5] disabled:opacity-60 text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all text-sm cursor-pointer"
               >
                 <Send className="w-4 h-4" />
-                <span>{submitting ? 'পাঠানো হচ্ছে...' : 'কথা বলার রিকোয়েস্ট পাঠান'}</span>
+                <span>{submitting ? 'সাবমিট হচ্ছে...' : 'কনসালটেশন বুক করুন'}</span>
               </button>
             </form>
           </>

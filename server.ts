@@ -7,14 +7,43 @@ import helmet from 'helmet';
 import { createServer as createViteServer } from 'vite';
 import showcaseProjectsRoutes from './src/server/routes/showcaseProjects';
 
-const PORT = 3000;
+const PORT =
+  process.env.NODE_ENV === 'production' && !process.env.NGINX_PORT
+    ? Number(process.env.PORT) || 3000
+    : 3000;
 
 async function startServer() {
   const app = express();
 
   app.set('trust proxy', 1);
-  app.use(helmet({ contentSecurityPolicy: false }));
-  app.use(cors({ origin: true, credentials: true }));
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      frameguard: false,
+      originAgentCluster: false,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      crossOriginOpenerPolicy: false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+  );
+  const allowedOrigins = new Set(
+    [process.env.APP_URL, 'http://localhost:3000', 'http://127.0.0.1:3000']
+      .filter((v): v is string => Boolean(v && v.trim()))
+      .map((v) => v.replace(/\/+$/, ''))
+  );
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (!origin) return callback(null, true);
+        const normalized = origin.replace(/\/+$/, '');
+        if (allowedOrigins.has(normalized) || /^https:\/\/ais-(dev|pre)-[a-z0-9-]+\.[a-z0-9.-]+$/i.test(normalized)) {
+          return callback(null, true);
+        }
+        return callback(null, false);
+      },
+      credentials: false,
+    })
+  );
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
   app.use(cookieParser());
@@ -31,8 +60,9 @@ async function startServer() {
   });
 
   if (process.env.NODE_ENV !== 'production') {
+    process.env.DISABLE_HMR = 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false, watch: null },
       appType: 'spa',
     });
     app.use(vite.middlewares);
