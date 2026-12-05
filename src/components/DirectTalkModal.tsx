@@ -14,6 +14,7 @@ export function DirectTalkModal({ isOpen, settings, onClose }: DirectTalkModalPr
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submittedOrderId, setSubmittedOrderId] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   if (!isOpen) return null;
@@ -25,21 +26,30 @@ export function DirectTalkModal({ isOpen, settings, onClose }: DirectTalkModalPr
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customerName.trim() || !phone.trim()) {
-      setErrorMsg('আপনার নাম ও ফোন নম্বর দিন।');
+    const cleanName = customerName.trim();
+    const cleanPhone = phone.trim();
+    const phoneDigits = cleanPhone.replace(/[^\d]/g, '');
+
+    if (cleanName.length < 2) {
+      setErrorMsg('আপনার সম্পূর্ণ নাম লিখুন।');
+      return;
+    }
+    if (phoneDigits.length < 8 || phoneDigits.length > 15) {
+      setErrorMsg('সঠিক মোবাইল বা WhatsApp নম্বর দিন (৮–১৫ ডিজিট)।');
       return;
     }
 
     setSubmitting(true);
     setErrorMsg('');
     try {
-      await submitOrder({
-        customerName,
-        phone,
+      const order = await submitOrder({
+        customerName: cleanName,
+        phone: cleanPhone,
         projectName: 'Custom Website Discussion',
         note,
         type: 'custom_talk'
       });
+      setSubmittedOrderId(order?.id || '');
       setSubmitted(true);
     } catch (err: any) {
       setErrorMsg(err?.message || 'বার্তা পাঠানো যায়নি।');
@@ -50,6 +60,7 @@ export function DirectTalkModal({ isOpen, settings, onClose }: DirectTalkModalPr
 
   const resetAndClose = () => {
     setSubmitted(false);
+    setSubmittedOrderId('');
     setCustomerName('');
     setPhone('');
     setNote('');
@@ -81,7 +92,12 @@ export function DirectTalkModal({ isOpen, settings, onClose }: DirectTalkModalPr
             </div>
             <div>
               <h3 className="text-xl font-black text-[#061B59]">আপনার কনসালটেশন বুক হয়েছে!</h3>
-              <p className="text-xs sm:text-sm text-slate-600 mt-1">
+              {submittedOrderId && (
+                <div className="inline-block mt-1.5 px-3 py-1 rounded-full bg-blue-50 text-[#0755F5] text-xs font-extrabold">
+                  রিকোয়েস্ট আইডি: #{submittedOrderId}
+                </div>
+              )}
+              <p className="text-xs sm:text-sm text-slate-600 mt-1.5">
                 আমাদের প্রজেক্ট কনসালট্যান্ট শীঘ্রই <span className="font-bold text-[#061B59]">{phone}</span> নম্বরে সরাসরি যোগাযোগ করবেন।
               </p>
             </div>
@@ -128,17 +144,19 @@ export function DirectTalkModal({ isOpen, settings, onClose }: DirectTalkModalPr
               </a>
             </div>
 
-            <a
-              href={settings.facebookUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-2.5 flex items-center justify-center gap-2 bg-[#1877F2] hover:bg-[#1567d3] text-white font-bold py-2.5 px-4 rounded-2xl shadow-sm text-xs sm:text-sm transition-all"
-            >
-              <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
-              </svg>
-              <span>অফিশিয়াল Facebook পেজে মেসেজ দিন</span>
-            </a>
+            {settings.facebookUrl && (
+              <a
+                href={settings.facebookUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2.5 flex items-center justify-center gap-2 bg-[#1877F2] hover:bg-[#1567d3] text-white font-bold py-2.5 px-4 rounded-2xl shadow-sm text-xs sm:text-sm transition-all"
+              >
+                <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                  <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                </svg>
+                <span>অফিশিয়াল Facebook পেজে মেসেজ দিন</span>
+              </a>
+            )}
 
             {/* Callback / Custom Order Form */}
             <form onSubmit={handleSubmit} className="mt-5 pt-4 border-t border-slate-100 space-y-3">

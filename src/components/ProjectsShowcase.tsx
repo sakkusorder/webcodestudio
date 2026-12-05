@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, Info } from 'lucide-react';
 import { ShowcaseProject } from '../data/projectsStore';
 
@@ -13,8 +13,38 @@ export function ProjectsShowcase({ projects, onSelectProject }: ProjectsShowcase
   );
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [activePage, setActivePage] = useState(0);
+  const [pageCount, setPageCount] = useState(1);
+  const [canScroll, setCanScroll] = useState(false);
 
-  const totalPages = Math.max(1, Math.ceil(activeProjects.length / 4));
+  const measureOverflow = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    const scrollable = maxScroll > 8;
+    setCanScroll(scrollable);
+    if (!scrollable) {
+      setPageCount(1);
+      setActivePage(0);
+      return;
+    }
+    const pages = Math.max(2, Math.ceil(el.scrollWidth / Math.max(1, el.clientWidth)));
+    setPageCount(pages);
+    const ratio = el.scrollLeft / maxScroll;
+    setActivePage(Math.min(pages - 1, Math.round(ratio * (pages - 1))));
+  }, []);
+
+  useEffect(() => {
+    measureOverflow();
+    const el = scrollRef.current;
+    if (!el) return;
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measureOverflow) : null;
+    observer?.observe(el);
+    window.addEventListener('resize', measureOverflow);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measureOverflow);
+    };
+  }, [activeProjects.length, measureOverflow]);
 
   const scrollByDirection = (dir: 'prev' | 'next') => {
     const el = scrollRef.current;
@@ -34,26 +64,24 @@ export function ProjectsShowcase({ projects, onSelectProject }: ProjectsShowcase
 
   const handleScroll = () => {
     const el = scrollRef.current;
-    if (!el || totalPages <= 1) return;
+    if (!el || pageCount <= 1) return;
     const maxScroll = el.scrollWidth - el.clientWidth;
     if (maxScroll <= 0) {
       setActivePage(0);
       return;
     }
     const ratio = el.scrollLeft / maxScroll;
-    setActivePage(Math.min(totalPages - 1, Math.round(ratio * (totalPages - 1))));
+    setActivePage(Math.min(pageCount - 1, Math.round(ratio * (pageCount - 1))));
   };
 
   const jumpToPage = (pageIdx: number) => {
     const el = scrollRef.current;
     if (!el) return;
     const maxScroll = el.scrollWidth - el.clientWidth;
-    const target = totalPages <= 1 ? 0 : (pageIdx / (totalPages - 1)) * maxScroll;
+    const target = pageCount <= 1 ? 0 : (pageIdx / (pageCount - 1)) * maxScroll;
     el.scrollTo({ left: target, behavior: 'smooth' });
     setActivePage(pageIdx);
   };
-
-  const dotCount = Math.max(3, totalPages);
 
   return (
     <section id="projects-section" className="w-full max-w-6xl mx-auto px-3 sm:px-6 pt-2 sm:pt-4 pb-2 scroll-mt-20">
@@ -92,21 +120,23 @@ export function ProjectsShowcase({ projects, onSelectProject }: ProjectsShowcase
 
           <div className="relative z-10 flex items-center gap-1 sm:gap-2">
             {/* Left Arrow Button */}
-            <button
-              type="button"
-              onClick={() => scrollByDirection('prev')}
-              className="shrink-0 z-10 min-w-[38px] min-h-[38px] sm:w-10 sm:h-10 rounded-full bg-white hover:bg-[#0755F5] text-[#061B59] hover:text-white border border-blue-200/80 hover:border-[#0755F5] shadow-sm shadow-blue-900/10 flex items-center justify-center active:scale-90 transition-all cursor-pointer"
-              aria-label="পূর্ববর্তী প্রজেক্ট"
-            >
-              <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
-            </button>
+            {canScroll && (
+              <button
+                type="button"
+                onClick={() => scrollByDirection('prev')}
+                className="shrink-0 z-10 min-w-[38px] min-h-[38px] sm:w-10 sm:h-10 rounded-full bg-white hover:bg-[#0755F5] text-[#061B59] hover:text-white border border-blue-200/80 hover:border-[#0755F5] shadow-sm shadow-blue-900/10 flex items-center justify-center active:scale-90 transition-all cursor-pointer"
+                aria-label="পূর্ববর্তী প্রজেক্ট"
+              >
+                <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
+              </button>
+            )}
 
             {/* Scrollable Row of Circular Logo Medallions */}
             <div
               ref={scrollRef}
               onScroll={handleScroll}
               className={`flex-1 flex items-center ${
-                activeProjects.length <= 5 ? 'justify-start sm:justify-evenly' : 'justify-start'
+                canScroll ? 'justify-start' : 'justify-center sm:justify-evenly'
               } gap-2.5 min-[390px]:gap-3.5 sm:gap-4 overflow-x-auto px-1.5 sm:px-3 py-1.5 scroll-smooth snap-x snap-mandatory [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden`}
             >
               {activeProjects.map((project) => (
@@ -143,35 +173,39 @@ export function ProjectsShowcase({ projects, onSelectProject }: ProjectsShowcase
             </div>
 
             {/* Right Arrow Button */}
-            <button
-              type="button"
-              onClick={() => scrollByDirection('next')}
-              className="shrink-0 z-10 min-w-[38px] min-h-[38px] sm:w-10 sm:h-10 rounded-full bg-white hover:bg-[#0755F5] text-[#061B59] hover:text-white border border-blue-200/80 hover:border-[#0755F5] shadow-sm shadow-blue-900/10 flex items-center justify-center active:scale-90 transition-all cursor-pointer"
-              aria-label="পরবর্তী প্রজেক্ট"
-            >
-              <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
-            </button>
+            {canScroll && (
+              <button
+                type="button"
+                onClick={() => scrollByDirection('next')}
+                className="shrink-0 z-10 min-w-[38px] min-h-[38px] sm:w-10 sm:h-10 rounded-full bg-white hover:bg-[#0755F5] text-[#061B59] hover:text-white border border-blue-200/80 hover:border-[#0755F5] shadow-sm shadow-blue-900/10 flex items-center justify-center active:scale-90 transition-all cursor-pointer"
+                aria-label="পরবর্তী প্রজেক্ট"
+              >
+                <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
+              </button>
+            )}
           </div>
 
           {/* Elongated Active Pagination Indicator Dots */}
-          <div className="relative z-10 flex justify-center items-center gap-2 mt-1.5">
-            {Array.from({ length: dotCount }).map((_, idx) => {
-              const isCurrent = idx === (activePage % dotCount);
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => jumpToPage(Math.min(idx, totalPages - 1))}
-                  className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
-                    isCurrent
-                      ? 'w-6 bg-gradient-to-r from-[#0755F5] to-[#00C8FF]'
-                      : 'w-2 bg-blue-200 hover:bg-blue-400'
-                  }`}
-                  aria-label={`Page ${idx + 1}`}
-                />
-              );
-            })}
-          </div>
+          {canScroll && pageCount > 1 && (
+            <div className="relative z-10 flex justify-center items-center gap-2 mt-1.5">
+              {Array.from({ length: pageCount }).map((_, idx) => {
+                const isCurrent = idx === activePage;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => jumpToPage(idx)}
+                    className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
+                      isCurrent
+                        ? 'w-6 bg-gradient-to-r from-[#0755F5] to-[#00C8FF]'
+                        : 'w-2 bg-blue-200 hover:bg-blue-400'
+                    }`}
+                    aria-label={`Page ${idx + 1}`}
+                  />
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

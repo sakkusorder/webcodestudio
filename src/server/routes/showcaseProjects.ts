@@ -16,29 +16,115 @@ if (!fs.existsSync(UPLOAD_DIR)) {
 
 const MIME_TO_EXT: Record<string, string> = {
   'image/png': '.png',
+  'image/x-png': '.png',
   'image/jpeg': '.jpg',
   'image/jpg': '.jpg',
+  'image/pjpeg': '.jpg',
   'image/webp': '.webp',
   'image/gif': '.gif',
+  'image/avif': '.avif',
 };
+
+const EXT_TO_EXT: Record<string, string> = {
+  '.png': '.png',
+  '.jpg': '.jpg',
+  '.jpeg': '.jpg',
+  '.webp': '.webp',
+  '.gif': '.gif',
+  '.avif': '.avif',
+};
+
+const ALLOWED_GALLERY_EXT_REGEX = /^[a-z0-9_-]+\.(png|jpe?g|webp|gif|avif)$/i;
+
+function resolveUploadExt(mimetype: string, originalname: string): string | null {
+  const mimeLower = (mimetype || '').toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(MIME_TO_EXT, mimeLower)) {
+    return MIME_TO_EXT[mimeLower];
+  }
+  const origExt = path.extname(originalname || '').toLowerCase();
+  if ((mimeLower === '' || mimeLower === 'application/octet-stream') && Object.prototype.hasOwnProperty.call(EXT_TO_EXT, origExt)) {
+    return EXT_TO_EXT[origExt];
+  }
+  return null;
+}
+
+function detectImageTypeByMagicBytes(filePath: string): string | null {
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.alloc(16);
+    const bytesRead = fs.readSync(fd, buf, 0, 16, 0);
+    if (bytesRead < 4) return null;
+
+    // PNG: 89 50 4E 47 0D 0A 1A 0A
+    if (
+      bytesRead >= 8 &&
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    ) {
+      return '.png';
+    }
+    // JPEG: FF D8 FF
+    if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+      return '.jpg';
+    }
+    // GIF87a / GIF89a
+    if (bytesRead >= 6) {
+      const gifHead = buf.subarray(0, 6).toString('ascii');
+      if (gifHead === 'GIF87a' || gifHead === 'GIF89a') return '.gif';
+    }
+    // WEBP: RIFF....WEBP
+    if (
+      bytesRead >= 12 &&
+      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buf.subarray(8, 12).toString('ascii') === 'WEBP'
+    ) {
+      return '.webp';
+    }
+    // AVIF: ....ftypavif / ....ftypavis
+    if (bytesRead >= 12 && buf.subarray(4, 8).toString('ascii') === 'ftyp') {
+      const brand = buf.subarray(8, 12).toString('ascii');
+      if (brand === 'avif' || brand === 'avis') return '.avif';
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // ignore
+      }
+    }
+  }
+}
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
-  filename: (_req, file, cb) => {
-    const ext = MIME_TO_EXT[file.mimetype] || '.png';
-    const safeName = `logo-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`;
+  filename: (req, file, cb) => {
+    const ext = resolveUploadExt(file.mimetype, file.originalname) || '.png';
+    const prefix = req.query?.kind === 'photo' ? 'photo' : 'logo';
+    const safeName = `${prefix}-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`;
     cb(null, safeName);
   },
 });
 
 const upload = multer({
   storage,
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
-    if (Object.prototype.hasOwnProperty.call(MIME_TO_EXT, file.mimetype)) {
+    const ext = resolveUploadExt(file.mimetype, file.originalname);
+    if (ext) {
       cb(null, true);
     } else {
-      cb(new Error('শুধুমাত্র PNG, JPG, WEBP অথবা GIF ছবি আপলোড করা যাবে।'));
+      cb(new Error('শুধুমাত্র PNG, JPG, WEBP, GIF অথবা AVIF ছবি আপলোড করা যাবে।'));
     }
   },
 });
@@ -55,10 +141,19 @@ const adminAuthLimiter = rateLimit({
   message: { error: 'অনেকবার ভুল চেষ্টা করা হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।' },
 });
 
+const orderSubmitLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'অতিরিক্ত রিকোয়েস্ট পাঠানো হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।' },
+});
+
 export interface ShowcaseProjectRecord {
   id: string;
   name: string;
   logoUrl: string;
+  photoUrl?: string;
   websiteUrl: string;
   category?: string;
   description?: string;
@@ -238,40 +333,48 @@ function getEnvAdminPassword(): string {
 }
 
 function readDb(): ProjectsDatabase {
+  if (!fs.existsSync(DB_PATH)) {
+    writeDb(DEFAULT_DB);
+    return DEFAULT_DB;
+  }
   try {
-    if (fs.existsSync(DB_PATH)) {
-      const raw = fs.readFileSync(DB_PATH, 'utf-8');
-      const parsed = JSON.parse(raw);
-      const rawSettings = parsed.settings || {};
-      const cleanSettings: SiteSettingsRecord = {
-        whatsappNumber: rawSettings.whatsappNumber ?? DEFAULT_DB.settings.whatsappNumber,
-        whatsappDisplay: rawSettings.whatsappDisplay ?? DEFAULT_DB.settings.whatsappDisplay,
-        facebookUrl: rawSettings.facebookUrl ?? DEFAULT_DB.settings.facebookUrl,
-        youtubeUrl: rawSettings.youtubeUrl ?? DEFAULT_DB.settings.youtubeUrl,
-        telegramUrl: rawSettings.telegramUrl ?? DEFAULT_DB.settings.telegramUrl,
-        ...(typeof rawSettings.adminPasswordHash === 'string' && rawSettings.adminPasswordHash
-          ? { adminPasswordHash: rawSettings.adminPasswordHash }
-          : {}),
-      };
-      return {
-        projects: Array.isArray(parsed.projects) ? parsed.projects : DEFAULT_DB.projects,
-        sliders: Array.isArray(parsed.sliders) && parsed.sliders.length > 0 ? parsed.sliders : DEFAULT_DB.sliders,
-        orders: Array.isArray(parsed.orders) ? parsed.orders : [],
-        settings: cleanSettings,
-      };
-    }
+    const raw = fs.readFileSync(DB_PATH, 'utf-8');
+    const parsed = JSON.parse(raw);
+    const rawSettings = parsed.settings || {};
+    const cleanSettings: SiteSettingsRecord = {
+      whatsappNumber: rawSettings.whatsappNumber ?? DEFAULT_DB.settings.whatsappNumber,
+      whatsappDisplay: rawSettings.whatsappDisplay ?? DEFAULT_DB.settings.whatsappDisplay,
+      facebookUrl: rawSettings.facebookUrl ?? DEFAULT_DB.settings.facebookUrl,
+      youtubeUrl: rawSettings.youtubeUrl ?? DEFAULT_DB.settings.youtubeUrl,
+      telegramUrl: rawSettings.telegramUrl ?? DEFAULT_DB.settings.telegramUrl,
+      ...(typeof rawSettings.adminPasswordHash === 'string' && rawSettings.adminPasswordHash
+        ? { adminPasswordHash: rawSettings.adminPasswordHash }
+        : {}),
+    };
+    return {
+      projects: Array.isArray(parsed.projects) ? parsed.projects : DEFAULT_DB.projects,
+      sliders: Array.isArray(parsed.sliders) && parsed.sliders.length > 0 ? parsed.sliders : DEFAULT_DB.sliders,
+      orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+      settings: cleanSettings,
+    };
   } catch (err) {
     console.error('Error reading projects_db.json:', err);
+    return DEFAULT_DB;
   }
-  writeDb(DEFAULT_DB);
-  return DEFAULT_DB;
 }
 
 function writeDb(data: ProjectsDatabase) {
+  const tmpPath = `${DB_PATH}.${process.pid}.tmp`;
   try {
-    fs.writeFileSync(DB_PATH, JSON.stringify(data, null, 2), 'utf-8');
+    fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
+    fs.renameSync(tmpPath, DB_PATH);
   } catch (err) {
     console.error('Error writing projects_db.json:', err);
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore temp cleanup failure
+    }
   }
 }
 
@@ -283,17 +386,35 @@ function toPublicSettings(settings: SiteSettingsRecord) {
 function sanitizeSafeUrl(raw: string): string {
   const trimmed = (raw || '').trim();
   if (!trimmed) return '';
+  if (/^(javascript|vbscript|data):/i.test(trimmed)) return '';
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  if (/^[a-z0-9.-]+\.[a-z]{2,}/i.test(trimmed)) return `https://${trimmed}`;
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return parsed.toString();
+      }
+      return '';
+    } catch {
+      return '';
+    }
+  }
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(trimmed)) {
+    try {
+      const parsed = new URL(`https://${trimmed}`);
+      return parsed.toString();
+    } catch {
+      return '';
+    }
+  }
   return '';
 }
 
 function sanitizeLogoUrl(raw: string): string {
   const trimmed = (raw || '').trim();
   if (!trimmed) return '';
-  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=]+$/i.test(trimmed)) {
-    return trimmed;
+  if (/^data:image\/(png|jpeg|jpg|webp|gif|avif);base64,[a-z0-9+/=\s]+$/i.test(trimmed)) {
+    return trimmed.replace(/\s+/g, '');
   }
   return sanitizeSafeUrl(trimmed);
 }
@@ -426,26 +547,116 @@ router.get('/admin-session', requireAdmin, (_req, res) => {
   res.json({ ok: true, usingEnv: Boolean(getEnvAdminPassword()) });
 });
 
-// Admin: Upload logo file
+// Admin: Upload logo or project photo directly from gallery
 router.post('/upload-logo', requireAdmin, (req, res) => {
   upload.single('logo')(req, res, (err: any) => {
     if (err) {
+      if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(400).json({ error: 'ছবির সাইজ ১০ MB-এর বেশি হতে পারবে না।' });
+      }
       return res.status(400).json({ error: err.message || 'লোগো আপলোড ব্যর্থ হয়েছে।' });
     }
     if (!req.file) {
-      return res.status(400).json({ error: 'কোনো লোগো ফাইল পাওয়া যায়নি।' });
+      return res.status(400).json({ error: 'কোনো ছবির ফাইল পাওয়া যায়নি।' });
     }
-    return res.json({ url: `/uploads/${req.file.filename}` });
+
+    const detectedExt = detectImageTypeByMagicBytes(req.file.path);
+    if (!detectedExt) {
+      try {
+        if (req.file.path.startsWith(UPLOAD_DIR + path.sep)) {
+          fs.unlinkSync(req.file.path);
+        }
+      } catch {
+        // ignore cleanup failure
+      }
+      return res.status(400).json({ error: 'ফাইলটি বৈধ ইমেজ নয়। গ্যালারি থেকে সঠিক ছবি নির্বাচন করুন।' });
+    }
+
+    return res.json({
+      url: `/uploads/${req.file.filename}`,
+      filename: req.file.filename,
+      size: req.file.size,
+    });
   });
+});
+
+// Admin: List previously uploaded gallery logos/photos
+router.get('/uploaded-logos', requireAdmin, (_req, res) => {
+  try {
+    if (!fs.existsSync(UPLOAD_DIR)) {
+      return res.json({ logos: [] });
+    }
+    const entries = fs.readdirSync(UPLOAD_DIR);
+    const logos = entries
+      .filter((name) => ALLOWED_GALLERY_EXT_REGEX.test(name))
+      .map((name) => {
+        const resolved = path.resolve(UPLOAD_DIR, name);
+        if (!resolved.startsWith(UPLOAD_DIR + path.sep)) return null;
+        try {
+          const stat = fs.statSync(resolved);
+          if (!stat.isFile()) return null;
+          return {
+            filename: name,
+            url: `/uploads/${name}`,
+            size: stat.size,
+            uploadedAt: stat.mtime.toISOString(),
+            kind: name.startsWith('photo-') ? ('photo' as const) : ('logo' as const),
+          };
+        } catch {
+          return null;
+        }
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null)
+      .sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime());
+
+    return res.json({ logos });
+  } catch (err) {
+    console.error('Error listing uploaded logos:', err);
+    return res.status(500).json({ error: 'আপলোড গ্যালারি লোড করা যায়নি।' });
+  }
+});
+
+// Admin: Delete an uploaded logo/photo from gallery
+router.delete('/uploaded-logos/:filename', requireAdmin, (req, res) => {
+  const safeName = path.basename(String(req.params.filename || '').trim());
+  if (!safeName || !ALLOWED_GALLERY_EXT_REGEX.test(safeName)) {
+    return res.status(400).json({ error: 'অবৈধ ফাইল নাম।' });
+  }
+
+  const targetPath = path.resolve(UPLOAD_DIR, safeName);
+  if (!targetPath.startsWith(UPLOAD_DIR + path.sep)) {
+    return res.status(400).json({ error: 'অবৈধ ফাইল পাথ।' });
+  }
+
+  try {
+    if (!fs.existsSync(targetPath)) {
+      return res.status(404).json({ error: 'ফাইলটি পাওয়া যায়নি।' });
+    }
+    fs.unlinkSync(targetPath);
+    return res.json({ ok: true, filename: safeName });
+  } catch (err) {
+    console.error('Error deleting uploaded logo:', err);
+    return res.status(500).json({ error: 'ফাইলটি মুছে ফেলা যায়নি।' });
+  }
 });
 
 // Admin: Create new project
 router.post('/showcase-projects', requireAdmin, (req, res) => {
-  const { name, logoUrl, websiteUrl, category, description, price, status } = req.body || {};
+  const { name, logoUrl, photoUrl, websiteUrl, category, description, price, status } = req.body || {};
   const cleanName = String(name || '').trim();
   const cleanLogo = sanitizeLogoUrl(String(logoUrl || ''));
+  const rawPhoto = photoUrl !== undefined ? String(photoUrl).trim() : '';
+  const cleanPhoto = rawPhoto ? sanitizeLogoUrl(rawPhoto) : '';
   if (!cleanName || !cleanLogo) {
     return res.status(400).json({ error: 'প্রজেক্টের নাম এবং সঠিক লোগো URL দিতে হবে।' });
+  }
+  if (rawPhoto && !cleanPhoto) {
+    return res.status(400).json({ error: 'প্রজেক্টের ফটো URL-টি সঠিক নয়।' });
+  }
+  const rawWebsite = String(websiteUrl || '').trim();
+  const cleanWebsite = sanitizeSafeUrl(rawWebsite);
+  if (rawWebsite && !cleanWebsite) {
+    return res.status(400).json({ error: 'সঠিক ওয়েবসাইট লিংক (https://...) দিন।' });
   }
 
   const db = readDb();
@@ -454,7 +665,8 @@ router.post('/showcase-projects', requireAdmin, (req, res) => {
     id: `proj-${Date.now()}`,
     name: cleanName,
     logoUrl: cleanLogo,
-    websiteUrl: sanitizeSafeUrl(String(websiteUrl || '')),
+    ...(cleanPhoto ? { photoUrl: cleanPhoto } : {}),
+    websiteUrl: cleanWebsite,
     category: category ? String(category).trim() : '',
     description: description ? String(description).trim() : '',
     price: price ? String(price).trim() : '',
@@ -484,17 +696,49 @@ router.put('/showcase-projects/:id', requireAdmin, (req, res) => {
     return res.status(400).json({ error: 'সঠিক লোগো URL দিতে হবে।' });
   }
 
+  let nextPhotoUrl = existing.photoUrl;
+  if (body.photoUrl !== undefined) {
+    const rawPhoto = String(body.photoUrl || '').trim();
+    if (!rawPhoto) {
+      nextPhotoUrl = '';
+    } else {
+      const sanitizedPhoto = sanitizeLogoUrl(rawPhoto);
+      if (!sanitizedPhoto) {
+        return res.status(400).json({ error: 'প্রজেক্টের ফটো URL-টি সঠিক নয়।' });
+      }
+      nextPhotoUrl = sanitizedPhoto;
+    }
+  }
+
+  let nextWebsiteUrl = existing.websiteUrl;
+  if (body.websiteUrl !== undefined) {
+    const rawWebsite = String(body.websiteUrl || '').trim();
+    if (!rawWebsite) {
+      nextWebsiteUrl = '';
+    } else {
+      const sanitizedWebsite = sanitizeSafeUrl(rawWebsite);
+      if (!sanitizedWebsite) {
+        return res.status(400).json({ error: 'সঠিক ওয়েবসাইট লিংক (https://...) দিন।' });
+      }
+      nextWebsiteUrl = sanitizedWebsite;
+    }
+  }
+
   const updated: ShowcaseProjectRecord = {
     ...existing,
     name: body.name !== undefined ? String(body.name).trim() : existing.name,
     logoUrl: nextLogoUrl,
-    websiteUrl: body.websiteUrl !== undefined ? sanitizeSafeUrl(String(body.websiteUrl)) : existing.websiteUrl,
+    ...(nextPhotoUrl ? { photoUrl: nextPhotoUrl } : { photoUrl: undefined }),
+    websiteUrl: nextWebsiteUrl,
     category: body.category !== undefined ? String(body.category).trim() : existing.category,
     description: body.description !== undefined ? String(body.description).trim() : existing.description,
     price: body.price !== undefined ? String(body.price).trim() : existing.price,
     status: body.status === 'Inactive' ? 'Inactive' : body.status === 'Active' ? 'Active' : existing.status,
     order: typeof body.order === 'number' ? body.order : existing.order,
   };
+  if (!nextPhotoUrl) {
+    delete updated.photoUrl;
+  }
 
   db.projects[idx] = updated;
   writeDb(db);
@@ -539,20 +783,27 @@ router.get('/project-orders', requireAdmin, (_req, res) => {
 });
 
 // Public: Submit new order or direct talk request
-router.post('/project-orders', (req, res) => {
+router.post('/project-orders', orderSubmitLimiter, (req, res) => {
   const { customerName, phone, projectId, projectName, websiteUrl, note, type } = req.body || {};
-  if (!customerName || !phone) {
-    return res.status(400).json({ error: 'আপনার নাম এবং মোবাইল/হোয়াটসঅ্যাপ নম্বর দিন।' });
+  const cleanName = String(customerName || '').trim().slice(0, 120);
+  const cleanPhone = String(phone || '').trim().slice(0, 40);
+  const phoneDigits = cleanPhone.replace(/[^\d]/g, '');
+
+  if (cleanName.length < 2) {
+    return res.status(400).json({ error: 'অনুগ্রহ করে আপনার সঠিক নাম লিখুন।' });
+  }
+  if (phoneDigits.length < 8 || phoneDigits.length > 15) {
+    return res.status(400).json({ error: 'সঠিক মোবাইল বা WhatsApp নম্বর দিন (৮–১৫ ডিজিট)।' });
   }
 
   const db = readDb();
   const newOrder: ProjectOrderRecord = {
-    id: `ORD-${Date.now().toString().slice(-6)}`,
-    customerName: String(customerName).trim().slice(0, 120),
-    phone: String(phone).trim().slice(0, 40),
-    projectId: projectId ? String(projectId).slice(0, 64) : undefined,
+    id: `ORD-${Date.now().toString().slice(-6)}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
+    customerName: cleanName,
+    phone: cleanPhone,
+    projectId: projectId ? String(projectId).trim().slice(0, 64) : undefined,
     projectName: projectName ? String(projectName).trim().slice(0, 140) : 'Custom Website',
-    websiteUrl: websiteUrl ? sanitizeSafeUrl(String(websiteUrl)) : undefined,
+    websiteUrl: websiteUrl ? sanitizeSafeUrl(String(websiteUrl)) || undefined : undefined,
     note: note ? String(note).trim().slice(0, 1000) : '',
     type: type === 'custom_talk' ? 'custom_talk' : 'project_order',
     status: 'Pending',
@@ -616,25 +867,43 @@ router.put('/site-settings', requireAdmin, async (req, res) => {
     nextHash = await bcrypt.hash(newPass, 10);
   }
 
+  const resolveOptionalUrl = (
+    rawVal: unknown,
+    fallback: string,
+    label: string
+  ): { value: string; error?: string } => {
+    if (rawVal === undefined) return { value: fallback };
+    const trimmed = String(rawVal).trim();
+    if (!trimmed) return { value: '' };
+    const safe = sanitizeSafeUrl(trimmed);
+    if (!safe) {
+      return { value: fallback, error: `${label} লিংকটি সঠিক নয় (https://... দিয়ে শুরু করুন)।` };
+    }
+    return { value: safe };
+  };
+
+  const fbResult = resolveOptionalUrl(body.facebookUrl, db.settings.facebookUrl, 'Facebook');
+  if (fbResult.error) return res.status(400).json({ error: fbResult.error });
+  const ytResult = resolveOptionalUrl(body.youtubeUrl, db.settings.youtubeUrl, 'YouTube');
+  if (ytResult.error) return res.status(400).json({ error: ytResult.error });
+  const tgResult = resolveOptionalUrl(body.telegramUrl, db.settings.telegramUrl, 'Telegram');
+  if (tgResult.error) return res.status(400).json({ error: tgResult.error });
+
+  const cleanWhatsapp =
+    body.whatsappNumber !== undefined
+      ? String(body.whatsappNumber).replace(/[^\d]/g, '')
+      : db.settings.whatsappNumber;
+  if (!cleanWhatsapp || cleanWhatsapp.length < 8 || cleanWhatsapp.length > 15) {
+    return res.status(400).json({ error: 'সঠিক WhatsApp নম্বর (কান্ট্রি কোডসহ) দিন।' });
+  }
+
   db.settings = {
-    whatsappNumber:
-      body.whatsappNumber !== undefined
-        ? String(body.whatsappNumber).replace(/[^\d]/g, '')
-        : db.settings.whatsappNumber,
+    whatsappNumber: cleanWhatsapp,
     whatsappDisplay:
       body.whatsappDisplay !== undefined ? String(body.whatsappDisplay).trim() : db.settings.whatsappDisplay,
-    facebookUrl:
-      body.facebookUrl !== undefined
-        ? sanitizeSafeUrl(String(body.facebookUrl)) || db.settings.facebookUrl
-        : db.settings.facebookUrl,
-    youtubeUrl:
-      body.youtubeUrl !== undefined
-        ? sanitizeSafeUrl(String(body.youtubeUrl)) || db.settings.youtubeUrl
-        : db.settings.youtubeUrl,
-    telegramUrl:
-      body.telegramUrl !== undefined
-        ? sanitizeSafeUrl(String(body.telegramUrl)) || db.settings.telegramUrl
-        : db.settings.telegramUrl,
+    facebookUrl: fbResult.value,
+    youtubeUrl: ytResult.value,
+    telegramUrl: tgResult.value,
     ...(nextHash ? { adminPasswordHash: nextHash } : {}),
   };
 

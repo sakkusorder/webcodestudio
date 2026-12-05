@@ -29,10 +29,12 @@ export function ProjectActionModal({ project, settings, onClose }: ProjectAction
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [submittedOrderId, setSubmittedOrderId] = useState('');
 
   useEffect(() => {
     setMode('actions');
     setErrorMsg('');
+    setSubmittedOrderId('');
     setCustomerName('');
     setPhone('');
     setNote('');
@@ -48,23 +50,32 @@ export function ProjectActionModal({ project, settings, onClose }: ProjectAction
 
   const handleOrderSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customerName.trim() || !phone.trim()) {
-      setErrorMsg('অনুগ্রহ করে আপনার নাম এবং মোবাইল/হোয়াটসঅ্যাপ নম্বর দিন।');
+    const cleanName = customerName.trim();
+    const cleanPhone = phone.trim();
+    const phoneDigits = cleanPhone.replace(/[^\d]/g, '');
+
+    if (cleanName.length < 2) {
+      setErrorMsg('অনুগ্রহ করে আপনার সম্পূর্ণ নাম লিখুন।');
+      return;
+    }
+    if (phoneDigits.length < 8 || phoneDigits.length > 15) {
+      setErrorMsg('সঠিক মোবাইল বা WhatsApp নম্বর দিন (৮–১৫ ডিজিট)।');
       return;
     }
 
     setSubmitting(true);
     setErrorMsg('');
     try {
-      await submitOrder({
-        customerName,
-        phone,
+      const order = await submitOrder({
+        customerName: cleanName,
+        phone: cleanPhone,
         projectId: project.id,
         projectName: project.name,
         websiteUrl: websiteHref,
         note,
         type: 'project_order'
       });
+      setSubmittedOrderId(order?.id || '');
       setMode('success');
     } catch (err: any) {
       setErrorMsg(err?.message || 'অর্ডার জমা দেওয়া যায়নি, অনুগ্রহ করে আবার চেষ্টা করুন।');
@@ -89,6 +100,22 @@ export function ProjectActionModal({ project, settings, onClose }: ProjectAction
         >
           <X className="w-5 h-5" />
         </button>
+
+        {/* Optional Project Banner / Preview Photo */}
+        {project.photoUrl && (
+          <div className="mb-4 -mx-1 rounded-2xl overflow-hidden border border-blue-100 bg-slate-50 shadow-xs">
+            <img
+              src={project.photoUrl}
+              alt={`${project.name} preview`}
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                const parent = e.currentTarget.parentElement;
+                if (parent) parent.classList.add('hidden');
+              }}
+              className="w-full h-36 sm:h-44 object-cover"
+            />
+          </div>
+        )}
 
         {/* Project Logo & Title */}
         <div className="flex flex-col items-center text-center pt-1">
@@ -223,7 +250,12 @@ export function ProjectActionModal({ project, settings, onClose }: ProjectAction
             </div>
             <div>
               <h4 className="text-lg font-black text-[#061B59]">আপনার প্রজেক্ট রিকোয়েস্ট সফলভাবে গৃহীত হয়েছে!</h4>
-              <p className="text-xs text-slate-600 mt-1">
+              {submittedOrderId && (
+                <div className="inline-block mt-1.5 px-3 py-1 rounded-full bg-blue-50 text-[#0755F5] text-xs font-extrabold">
+                  অর্ডার রেফারেন্স: #{submittedOrderId}
+                </div>
+              )}
+              <p className="text-xs text-slate-600 mt-1.5">
                 আমাদের প্রজেক্ট কনসালট্যান্ট শীঘ্রই <span className="font-bold text-[#061B59]">{phone}</span> নম্বরে আপনার সাথে যোগাযোগ করবেন।
               </p>
             </div>

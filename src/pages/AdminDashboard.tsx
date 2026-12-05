@@ -20,17 +20,23 @@ import {
   CheckCircle2,
   X,
   RefreshCw,
+  Image as ImageIcon,
+  Link2,
+  FolderOpen,
 } from 'lucide-react';
 import {
   ShowcaseProject,
   ProjectOrder,
   SiteSettings,
+  UploadedLogoItem,
   AdminAuthError,
   getCachedProjects,
   getCachedSettings,
   fetchAdminSession,
   fetchProjectsData,
   fetchOrders,
+  fetchUploadedLogos,
+  deleteUploadedLogo,
   uploadLogoFile,
   createProject,
   updateProject,
@@ -46,6 +52,7 @@ import {
 
 type AdminTab = 'projects' | 'orders' | 'settings';
 type OrderFilter = 'ALL' | ProjectOrder['status'];
+type LogoSourceMode = 'gallery' | 'url' | 'saved';
 
 export function AdminDashboard() {
   const navigate = useNavigate();
@@ -61,14 +68,21 @@ export function AdminDashboard() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [logoUrl, setLogoUrl] = useState('');
+  const [logoSourceMode, setLogoSourceMode] = useState<LogoSourceMode>('gallery');
   const [previewBroken, setPreviewBroken] = useState(false);
+  const [photoUrl, setPhotoUrl] = useState('');
+  const [photoPreviewBroken, setPhotoPreviewBroken] = useState(false);
   const [websiteUrl, setWebsiteUrl] = useState('');
   const [category, setCategory] = useState('');
   const [price, setPrice] = useState('');
   const [description, setDescription] = useState('');
   const [status, setStatus] = useState<'Active' | 'Inactive'>('Active');
   const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
   const [savingProject, setSavingProject] = useState(false);
+  const [uploadedGallery, setUploadedGallery] = useState<UploadedLogoItem[]>([]);
+  const [confirmDeleteGalleryFile, setConfirmDeleteGalleryFile] = useState<string | null>(null);
 
   // Inline 2-tap delete confirmations (no window.confirm)
   const [confirmDeleteProjectId, setConfirmDeleteProjectId] = useState<string | null>(null);
@@ -85,9 +99,14 @@ export function AdminDashboard() {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
 
+  const toastTimerRef = React.useRef<number | null>(null);
+
   const showToast = useCallback((msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(''), 3200);
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => setToast(''), 3200);
   }, []);
 
   const handleApiError = useCallback(
@@ -109,7 +128,11 @@ export function AdminDashboard() {
         const session = await fetchAdminSession();
         setUsingEnvPassword(Boolean(session.usingEnv));
 
-        const [projData, ordData] = await Promise.all([fetchProjectsData(), fetchOrders()]);
+        const [projData, ordData, galleryData] = await Promise.all([
+          fetchProjectsData(),
+          fetchOrders(),
+          fetchUploadedLogos().catch(() => [] as UploadedLogoItem[]),
+        ]);
         setProjects(projData.projects);
         setSettings(projData.settings);
         setWhatsappNumber(projData.settings.whatsappNumber);
@@ -118,6 +141,7 @@ export function AdminDashboard() {
         setYoutubeUrl(projData.settings.youtubeUrl);
         setTelegramUrl(projData.settings.telegramUrl);
         setOrders(ordData);
+        setUploadedGallery(galleryData);
         if (withIndicator) showToast('তথ্য রিফ্রেশ করা হয়েছে!');
       } catch (err) {
         handleApiError(err, 'ডেটা লোড করা যায়নি।');
@@ -142,6 +166,8 @@ export function AdminDashboard() {
     setName('');
     setLogoUrl('');
     setPreviewBroken(false);
+    setPhotoUrl('');
+    setPhotoPreviewBroken(false);
     setWebsiteUrl('');
     setCategory('');
     setPrice('');
@@ -149,20 +175,77 @@ export function AdminDashboard() {
     setStatus('Active');
   };
 
-  const handleLogoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const refreshGallery = useCallback(async () => {
+    try {
+      const items = await fetchUploadedLogos();
+      setUploadedGallery(items);
+    } catch {
+      // ignore gallery refresh failures silently
+    }
+  }, []);
+
+  const uploadLogoFromFile = async (file: File) => {
     setUploadingLogo(true);
     try {
-      const url = await uploadLogoFile(file);
+      const url = await uploadLogoFile(file, 'logo');
       setLogoUrl(url);
       setPreviewBroken(false);
-      showToast('লোগো আপলোড সফল হয়েছে!');
+      showToast('গ্যালারি থেকে লোগো আপলোড সফল হয়েছে!');
+      await refreshGallery();
     } catch (err) {
       handleApiError(err, 'লোগো আপলোড করা যায়নি, অনুগ্রহ করে আবার চেষ্টা করুন।');
     } finally {
       setUploadingLogo(false);
-      e.target.value = '';
+    }
+  };
+
+  const handleLogoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await uploadLogoFromFile(file);
+  };
+
+  const handleLogoDrop = async (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    setDragActive(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    await uploadLogoFromFile(file);
+  };
+
+  const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingPhoto(true);
+    try {
+      const url = await uploadLogoFile(file, 'photo');
+      setPhotoUrl(url);
+      setPhotoPreviewBroken(false);
+      showToast('প্রজেক্টের ফটো আপলোড সফল হয়েছে!');
+      await refreshGallery();
+    } catch (err) {
+      handleApiError(err, 'প্রজেক্টের ফটো আপলোড করা যায়নি।');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleDeleteGalleryItem = async (filename: string) => {
+    try {
+      await deleteUploadedLogo(filename);
+      setUploadedGallery((prev) => prev.filter((item) => item.filename !== filename));
+      setConfirmDeleteGalleryFile(null);
+      if (logoUrl === `/uploads/${filename}`) {
+        setLogoUrl('');
+      }
+      if (photoUrl === `/uploads/${filename}`) {
+        setPhotoUrl('');
+      }
+      showToast('গ্যালারি থেকে ছবি মুছে ফেলা হয়েছে।');
+    } catch (err) {
+      handleApiError(err, 'ছবিটি মুছে ফেলা যায়নি।');
     }
   };
 
@@ -179,6 +262,7 @@ export function AdminDashboard() {
         const updated = await updateProject(editingId, {
           name,
           logoUrl,
+          photoUrl: photoUrl.trim(),
           websiteUrl,
           category,
           price,
@@ -191,6 +275,7 @@ export function AdminDashboard() {
         const created = await createProject({
           name,
           logoUrl,
+          ...(photoUrl.trim() ? { photoUrl: photoUrl.trim() } : {}),
           websiteUrl,
           category,
           price,
@@ -213,6 +298,8 @@ export function AdminDashboard() {
     setName(proj.name);
     setLogoUrl(proj.logoUrl);
     setPreviewBroken(false);
+    setPhotoUrl(proj.photoUrl || '');
+    setPhotoPreviewBroken(false);
     setWebsiteUrl(proj.websiteUrl);
     setCategory(proj.category || '');
     setPrice(proj.price || '');
@@ -446,52 +533,291 @@ export function AdminDashboard() {
                 </div>
 
                 <form onSubmit={handleProjectSubmit} className="space-y-4">
-                  {/* Live Circular Logo Preview */}
-                  <div className="flex items-center gap-4 p-3 bg-[#F4F8FF] rounded-2xl border border-blue-100">
-                    <div className="w-16 h-16 rounded-full bg-white border border-blue-100 shadow-md p-2 flex items-center justify-center shrink-0 overflow-hidden">
-                      {logoUrl && !previewBroken ? (
-                        <img
-                          src={logoUrl}
-                          alt="Preview"
-                          onError={() => setPreviewBroken(true)}
-                          className="w-full h-full object-contain rounded-full"
-                        />
-                      ) : (
-                        <span className="text-[10px] text-slate-400 font-bold text-center">লোগো প্রিভিউ</span>
-                      )}
+                  {/* Logo Preview + Source Mode Switcher */}
+                  <div className="p-3.5 bg-[#F4F8FF] rounded-2xl border border-blue-100 space-y-3">
+                    <div className="flex items-center gap-3.5">
+                      <div className="relative w-16 h-16 rounded-full bg-white border border-blue-100 shadow-md p-2 flex items-center justify-center shrink-0 overflow-hidden">
+                        {logoUrl && !previewBroken ? (
+                          <img
+                            src={logoUrl}
+                            alt="Logo Preview"
+                            referrerPolicy="no-referrer"
+                            onError={() => setPreviewBroken(true)}
+                            className="w-full h-full object-contain rounded-full"
+                          />
+                        ) : (
+                          <span className="text-[10px] text-slate-400 font-bold text-center leading-tight">
+                            {previewBroken ? 'লোড হয়নি' : 'লোগো প্রিভিউ'}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-black text-[#061B59]">প্রজেক্ট লোগো *</span>
+                          {logoUrl && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setLogoUrl('');
+                                setPreviewBroken(false);
+                              }}
+                              className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
+                            >
+                              মুছুন
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                          গ্যালারি থেকে আপলোড করুন, ইমেজ URL দিন অথবা সেভ করা গ্যালারি থেকে বেছে নিন।
+                        </p>
+                        {previewBroken && logoUrl && (
+                          <p className="text-[10px] font-bold text-rose-600 mt-1">
+                            ইমেজটি লোড করা যাচ্ছে না — সরাসরি ছবি (.png/.jpg/.webp) URL দিন।
+                          </p>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <label className="inline-flex items-center gap-1.5 bg-[#0755F5] hover:bg-[#0644cc] text-white text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer transition-all">
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>{uploadingLogo ? 'আপলোড হচ্ছে...' : 'লোগো ছবি আপলোড দিন'}</span>
+
+                    {/* 3-Tab Logo Source Switcher */}
+                    <div className="grid grid-cols-3 gap-1.5 bg-white p-1 rounded-xl border border-blue-100">
+                      <button
+                        type="button"
+                        onClick={() => setLogoSourceMode('gallery')}
+                        className={`min-h-[34px] inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          logoSourceMode === 'gallery'
+                            ? 'bg-[#0755F5] text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-blue-50'
+                        }`}
+                      >
+                        <Upload className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">গ্যালারি</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setLogoSourceMode('url')}
+                        className={`min-h-[34px] inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          logoSourceMode === 'url'
+                            ? 'bg-[#0755F5] text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-blue-50'
+                        }`}
+                      >
+                        <Link2 className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">লোগো URL</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLogoSourceMode('saved');
+                          refreshGallery();
+                        }}
+                        className={`min-h-[34px] inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          logoSourceMode === 'saved'
+                            ? 'bg-[#0755F5] text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-blue-50'
+                        }`}
+                      >
+                        <FolderOpen className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">সেভড ({uploadedGallery.length})</span>
+                      </button>
+                    </div>
+
+                    {/* Mode 1: Direct Device Gallery Upload */}
+                    {logoSourceMode === 'gallery' && (
+                      <label
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          setDragActive(true);
+                        }}
+                        onDragLeave={() => setDragActive(false)}
+                        onDrop={handleLogoDrop}
+                        className={`flex flex-col items-center justify-center gap-1.5 p-4 rounded-xl border-2 border-dashed transition-all cursor-pointer text-center ${
+                          dragActive
+                            ? 'border-[#0755F5] bg-blue-50'
+                            : 'border-blue-200 bg-white hover:border-[#0755F5] hover:bg-blue-50/40'
+                        }`}
+                      >
+                        <div className="w-9 h-9 rounded-full bg-blue-50 text-[#0755F5] flex items-center justify-center">
+                          <Upload className="w-4 h-4" />
+                        </div>
+                        <span className="text-xs font-black text-[#061B59]">
+                          {uploadingLogo ? 'গ্যালারি থেকে আপলোড হচ্ছে...' : 'গ্যালারি থেকে লোগো ছবি বাছুন'}
+                        </span>
+                        <span className="text-[10px] text-slate-500">
+                          PNG, JPG, WEBP, GIF বা AVIF (সর্বোচ্চ ১০ MB) · টেনে এনেও ছাড়তে পারেন
+                        </span>
                         <input
                           type="file"
-                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          accept="image/*"
                           onChange={handleLogoFileChange}
                           className="hidden"
                         />
                       </label>
-                      <p className="text-[10px] text-slate-500 mt-1">
-                        PNG, JPG, WEBP বা GIF (হোমপেজে গোল লোগো হিসেবে দেখাবে)
-                      </p>
-                    </div>
+                    )}
+
+                    {/* Mode 2: Logo Image URL */}
+                    {logoSourceMode === 'url' && (
+                      <div>
+                        <label className="block text-[11px] font-bold text-[#061B59] mb-1">
+                          লোগোর সরাসরি ইমেজ URL দিন *
+                        </label>
+                        <input
+                          type="text"
+                          value={logoUrl}
+                          onChange={(e) => {
+                            setLogoUrl(e.target.value);
+                            setPreviewBroken(false);
+                          }}
+                          placeholder="https://example.com/logo.png অথবা /uploads/..."
+                          className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#0755F5]"
+                        />
+                      </div>
+                    )}
+
+                    {/* Mode 3: Saved Uploaded Gallery Picker */}
+                    {logoSourceMode === 'saved' && (
+                      <div className="space-y-2">
+                        {uploadedGallery.length === 0 ? (
+                          <div className="p-4 bg-white rounded-xl border border-blue-100 text-center text-[11px] text-slate-500">
+                            এখনো কোনো ছবি গ্যালারিতে আপলোড করা হয়নি। "গ্যালারি" ট্যাব থেকে ছবি আপলোড দিন।
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-4 gap-2 max-h-44 overflow-y-auto p-1">
+                            {uploadedGallery.map((item) => {
+                              const isSelected = logoUrl === item.url;
+                              return (
+                                <div
+                                  key={item.filename}
+                                  className={`relative group rounded-xl border p-1.5 bg-white transition-all ${
+                                    isSelected
+                                      ? 'border-[#0755F5] ring-2 ring-[#0755F5]/25'
+                                      : 'border-slate-200 hover:border-blue-300'
+                                  }`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setLogoUrl(item.url);
+                                      setPreviewBroken(false);
+                                      showToast('গ্যালারি থেকে লোগো সিলেক্ট হয়েছে!');
+                                    }}
+                                    className="w-full aspect-square flex items-center justify-center overflow-hidden rounded-lg cursor-pointer"
+                                    title={item.filename}
+                                  >
+                                    <img
+                                      src={item.url}
+                                      alt={item.filename}
+                                      referrerPolicy="no-referrer"
+                                      className="w-full h-full object-contain"
+                                    />
+                                  </button>
+
+                                  {confirmDeleteGalleryFile === item.filename ? (
+                                    <div className="absolute inset-x-1 bottom-1 flex items-center justify-center gap-1 bg-white/95 rounded-lg p-0.5 shadow-sm">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteGalleryItem(item.filename)}
+                                        className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-bold cursor-pointer"
+                                      >
+                                        ডিলিট
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteGalleryFile(null)}
+                                        className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[9px] font-bold cursor-pointer"
+                                      >
+                                        না
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteGalleryFile(item.filename)}
+                                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-white border border-rose-200 text-rose-600 hover:bg-rose-600 hover:text-white flex items-center justify-center shadow-xs opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity cursor-pointer"
+                                      title="গ্যালারি থেকে মুছুন"
+                                      aria-label="গ্যালারি থেকে মুছুন"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Always keep quick editable URL indicator if mode isn't url */}
+                    {logoSourceMode !== 'url' && logoUrl && (
+                      <div className="text-[10px] text-slate-500 bg-white px-2.5 py-1.5 rounded-lg border border-blue-100 truncate">
+                        নির্বাচিত লোগো: <span className="font-bold text-[#061B59]">{logoUrl}</span>
+                      </div>
+                    )}
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-[#061B59] mb-1">
-                      অথবা লোগো ইমেজ URL দিন *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={logoUrl}
-                      onChange={(e) => {
-                        setLogoUrl(e.target.value);
-                        setPreviewBroken(false);
-                      }}
-                      placeholder="/uploads/logo.png অথবা https://..."
-                      className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-[#0755F5]"
-                    />
+                  {/* Optional Project Preview Photo URL & Direct Gallery Upload */}
+                  <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-[#061B59] flex items-center gap-1.5">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#0755F5]" />
+                        <span>প্রজেক্ট ফটোর URL / গ্যালারি আপলোড (ঐচ্ছিক)</span>
+                      </label>
+                      {photoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPhotoUrl('');
+                            setPhotoPreviewBroken(false);
+                          }}
+                          className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
+                        >
+                          মুছুন
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={photoUrl}
+                        onChange={(e) => {
+                          setPhotoUrl(e.target.value);
+                          setPhotoPreviewBroken(false);
+                        }}
+                        placeholder="https://example.com/project-photo.jpg"
+                        className="flex-1 min-w-0 px-3 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#0755F5]"
+                      />
+                      <label className="shrink-0 min-h-[38px] inline-flex items-center gap-1.5 bg-blue-50 hover:bg-blue-100 text-[#0755F5] text-xs font-bold px-3 py-2 rounded-xl cursor-pointer transition-colors border border-blue-200">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{uploadingPhoto ? 'আপলোড...' : 'গ্যালারি'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handlePhotoFileChange}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+
+                    {photoUrl && !photoPreviewBroken && (
+                      <div className="rounded-xl overflow-hidden border border-slate-200 bg-white max-h-32">
+                        <img
+                          src={photoUrl}
+                          alt="Project Photo Preview"
+                          referrerPolicy="no-referrer"
+                          onError={() => setPhotoPreviewBroken(true)}
+                          className="w-full h-28 object-cover"
+                        />
+                      </div>
+                    )}
+                    {photoUrl && photoPreviewBroken && (
+                      <p className="text-[10px] font-bold text-rose-600">
+                        প্রজেক্ট ফটোটি লোড হয়নি — সঠিক ইমেজ URL দিন।
+                      </p>
+                    )}
                   </div>
 
                   <div>
@@ -509,9 +835,22 @@ export function AdminDashboard() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-[#061B59] mb-1">
-                      ওয়েবসাইট URL (লোগোতে চাপ দিলে এটি ওপেন হবে) *
-                    </label>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <label className="block text-xs font-bold text-[#061B59]">
+                        ওয়েবসাইট লিংক (লোগোতে চাপ দিলে এটি ওপেন হবে) *
+                      </label>
+                      {websiteUrl.trim() && normalizeWebsiteUrl(websiteUrl) && (
+                        <a
+                          href={normalizeWebsiteUrl(websiteUrl)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0755F5] hover:underline shrink-0"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>টেস্ট করুন</span>
+                        </a>
+                      )}
+                    </div>
                     <input
                       type="text"
                       required
@@ -605,9 +944,20 @@ export function AdminDashboard() {
                         <img
                           src={proj.logoUrl}
                           alt={proj.name}
+                          referrerPolicy="no-referrer"
                           className="w-full h-full object-contain rounded-full"
                         />
                       </div>
+                      {proj.photoUrl && (
+                        <div className="hidden sm:block w-20 h-14 rounded-xl bg-slate-100 border border-blue-100 overflow-hidden shrink-0">
+                          <img
+                            src={proj.photoUrl}
+                            alt={`${proj.name} preview`}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      )}
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <h4 className="font-black text-[#061B59] text-sm sm:text-base truncate">{proj.name}</h4>
@@ -873,24 +1223,32 @@ export function AdminDashboard() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-[#061B59] mb-1">YouTube লিংক</label>
+                  <label className="block text-xs font-bold text-[#061B59] mb-1">YouTube লিংক (খালি রাখলে আইকন লুকানো থাকবে)</label>
                   <input
                     type="text"
                     value={youtubeUrl}
                     onChange={(e) => setYoutubeUrl(e.target.value)}
+                    placeholder="https://youtube.com/@yourchannel"
                     className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-[#0755F5]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-[#061B59] mb-1">Telegram লিংক</label>
+                  <label className="block text-xs font-bold text-[#061B59] mb-1">Telegram লিংক (খালি রাখলে আইকন লুকানো থাকবে)</label>
                   <input
                     type="text"
                     value={telegramUrl}
                     onChange={(e) => setTelegramUrl(e.target.value)}
+                    placeholder="https://t.me/yourusername"
                     className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-[#0755F5]"
                   />
                 </div>
               </div>
+              {(/^https?:\/\/(www\.)?youtube\.com\/?$/i.test(youtubeUrl.trim()) ||
+                /^https?:\/\/(www\.)?t\.me\/?$/i.test(telegramUrl.trim())) && (
+                <div className="p-3 bg-blue-50 border border-blue-100 rounded-xl text-xs text-[#061B59]">
+                  টিপস: YouTube বা Telegram লিংক এখনো ডিফল্ট অবস্থায় আছে। আপনার আসল চ্যানেল/প্রোফাইল লিংক বসান অথবা আইকন লুকাতে বক্সটি খালি রাখুন।
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-bold text-[#061B59] mb-1">

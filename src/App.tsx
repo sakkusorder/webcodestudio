@@ -3,6 +3,8 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Home } from './pages/Home';
 import { AdminVerification } from './pages/AdminVerification';
 import { AdminDashboard } from './pages/AdminDashboard';
+import { LegalPage } from './pages/LegalPage';
+import { NotFound } from './pages/NotFound';
 import { isAdminAuthenticated, subscribeAdminAuth } from './data/projectsStore';
 
 const ProtectedAdminRoute = ({ children }: { children: React.ReactNode }) => {
@@ -84,6 +86,8 @@ function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/privacy" element={<LegalPage type="privacy" />} />
+          <Route path="/terms" element={<LegalPage type="terms" />} />
           <Route path="/wcs-admin-verify" element={<AdminVerification />} />
           <Route
             path="/admin/*"
@@ -93,7 +97,7 @@ function App() {
               </ProtectedAdminRoute>
             }
           />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
     </AppErrorBoundary>

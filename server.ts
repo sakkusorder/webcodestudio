@@ -48,9 +48,15 @@ async function startServer() {
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
   app.use(cookieParser());
 
-  // Serve uploaded project logos
-  app.use('/uploads', express.static(path.join(process.cwd(), 'public', 'uploads')));
-  app.use('/projects', express.static(path.join(process.cwd(), 'public', 'projects')));
+  // Serve uploaded project logos & static assets
+  app.use('/uploads', express.static(path.join(process.cwd(), 'public', 'uploads'), { maxAge: '7d' }));
+  app.use('/projects', express.static(path.join(process.cwd(), 'public', 'projects'), { maxAge: '7d' }));
+
+  // Prevent search engines from indexing API responses
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    next();
+  });
 
   // Clean API Routes
   app.use('/api', showcaseProjectsRoutes);
@@ -68,7 +74,16 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        maxAge: '7d',
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('index.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
     app.get('*', (req, res) => {
       if (req.originalUrl.startsWith('/api')) {
         return res.status(404).json({ error: 'API endpoint not found' });
@@ -82,9 +97,15 @@ async function startServer() {
     res.status(500).json({ error: err.message || 'Internal Server Error' });
   });
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server running on port ${PORT}`);
   });
+
+  const shutdown = () => {
+    server.close(() => process.exit(0));
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
 startServer();

@@ -4,6 +4,7 @@ export interface ShowcaseProject {
   id: string;
   name: string;
   logoUrl: string;
+  photoUrl?: string;
   websiteUrl: string;
   category?: string;
   description?: string;
@@ -11,6 +12,14 @@ export interface ShowcaseProject {
   status: 'Active' | 'Inactive';
   order: number;
   createdAt: string;
+}
+
+export interface UploadedLogoItem {
+  filename: string;
+  url: string;
+  size: number;
+  uploadedAt: string;
+  kind: 'logo' | 'photo';
 }
 
 export interface ProjectOrder {
@@ -288,15 +297,15 @@ export function getCachedSettings(): SiteSettings {
               ? parsed.whatsappDisplay
               : DEFAULT_SITE_SETTINGS.whatsappDisplay,
           facebookUrl:
-            typeof parsed.facebookUrl === 'string' && parsed.facebookUrl.trim()
+            typeof parsed.facebookUrl === 'string'
               ? parsed.facebookUrl
               : DEFAULT_SITE_SETTINGS.facebookUrl,
           youtubeUrl:
-            typeof parsed.youtubeUrl === 'string' && parsed.youtubeUrl.trim()
+            typeof parsed.youtubeUrl === 'string'
               ? parsed.youtubeUrl
               : DEFAULT_SITE_SETTINGS.youtubeUrl,
           telegramUrl:
-            typeof parsed.telegramUrl === 'string' && parsed.telegramUrl.trim()
+            typeof parsed.telegramUrl === 'string'
               ? parsed.telegramUrl
               : DEFAULT_SITE_SETTINGS.telegramUrl,
         };
@@ -306,6 +315,14 @@ export function getCachedSettings(): SiteSettings {
     // ignore storage errors
   }
   return DEFAULT_SITE_SETTINGS;
+}
+
+function safeSetStorage(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore storage errors in restricted iframe/private browsing modes
+  }
 }
 
 function notifyUpdate() {
@@ -378,13 +395,13 @@ export async function fetchProjectsData(): Promise<{
           )
         : DEFAULT_PROJECTS;
       if (Array.isArray(data.projects)) {
-        localStorage.setItem(PROJECTS_KEY, JSON.stringify(validProjects));
+        safeSetStorage(PROJECTS_KEY, validProjects);
       }
       if (Array.isArray(data.sliders) && data.sliders.length > 0) {
-        localStorage.setItem(SLIDERS_KEY, JSON.stringify(data.sliders));
+        safeSetStorage(SLIDERS_KEY, data.sliders);
       }
       if (data.settings) {
-        localStorage.setItem(SETTINGS_KEY, JSON.stringify(data.settings));
+        safeSetStorage(SETTINGS_KEY, data.settings);
       }
       return {
         projects: validProjects,
@@ -405,22 +422,39 @@ export async function fetchProjectsData(): Promise<{
   };
 }
 
-export async function uploadLogoFile(file: File): Promise<string> {
+export async function uploadLogoFile(file: File, kind: 'logo' | 'photo' = 'logo'): Promise<string> {
   const formData = new FormData();
   formData.append('logo', file);
-  const res = await fetch('/api/upload-logo', {
+  const res = await fetch(`/api/upload-logo?kind=${encodeURIComponent(kind)}`, {
     method: 'POST',
     headers: getAuthHeaders(),
     body: formData,
   });
-  const data = await handleAdminResponse(res, 'লোগো আপলোড করা যায়নি।');
-  if (!data.url) throw new Error('লোগো URL পাওয়া যায়নি।');
+  const data = await handleAdminResponse(res, 'ছবি আপলোড করা যায়নি।');
+  if (!data.url) throw new Error('আপলোড করা ছবির URL পাওয়া যায়নি।');
   return data.url;
+}
+
+export async function fetchUploadedLogos(): Promise<UploadedLogoItem[]> {
+  const res = await fetch('/api/uploaded-logos', {
+    headers: getAuthHeaders(),
+  });
+  const data = await handleAdminResponse(res, 'আপলোড করা গ্যালারি লোড করা যায়নি।');
+  return Array.isArray(data.logos) ? data.logos : [];
+}
+
+export async function deleteUploadedLogo(filename: string): Promise<void> {
+  const res = await fetch(`/api/uploaded-logos/${encodeURIComponent(filename)}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders(),
+  });
+  await handleAdminResponse(res, 'গ্যালারি থেকে ছবি মুছে ফেলা যায়নি।');
 }
 
 export async function createProject(payload: {
   name: string;
   logoUrl: string;
+  photoUrl?: string;
   websiteUrl: string;
   category?: string;
   description?: string;
@@ -434,7 +468,7 @@ export async function createProject(payload: {
   });
   const data = await handleAdminResponse(res, 'প্রজেক্ট যুক্ত করা যায়নি।');
   if (Array.isArray(data.projects)) {
-    localStorage.setItem(PROJECTS_KEY, JSON.stringify(data.projects));
+    safeSetStorage(PROJECTS_KEY, data.projects);
     notifyUpdate();
     return data.projects;
   }
@@ -449,7 +483,7 @@ export async function updateProject(id: string, payload: Partial<ShowcaseProject
   });
   const data = await handleAdminResponse(res, 'প্রজেক্ট আপডেট করা যায়নি।');
   if (Array.isArray(data.projects)) {
-    localStorage.setItem(PROJECTS_KEY, JSON.stringify(data.projects));
+    safeSetStorage(PROJECTS_KEY, data.projects);
     notifyUpdate();
     return data.projects;
   }
@@ -463,7 +497,7 @@ export async function deleteProject(id: string): Promise<ShowcaseProject[]> {
   });
   const data = await handleAdminResponse(res, 'প্রজেক্ট ডিলিট করা যায়নি।');
   if (Array.isArray(data.projects)) {
-    localStorage.setItem(PROJECTS_KEY, JSON.stringify(data.projects));
+    safeSetStorage(PROJECTS_KEY, data.projects);
     notifyUpdate();
     return data.projects;
   }
@@ -478,7 +512,7 @@ export async function reorderProjects(projects: ShowcaseProject[]): Promise<Show
   });
   const data = await handleAdminResponse(res, 'ক্রম পরিবর্তন করা যায়নি।');
   if (Array.isArray(data.projects)) {
-    localStorage.setItem(PROJECTS_KEY, JSON.stringify(data.projects));
+    safeSetStorage(PROJECTS_KEY, data.projects);
     notifyUpdate();
     return data.projects;
   }
@@ -545,7 +579,7 @@ export async function updateSiteSettings(
   });
   const data = await handleAdminResponse(res, 'সেটিংস সেভ করা যায়নি।');
   const merged = { ...DEFAULT_SITE_SETTINGS, ...(data.settings || {}) };
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
+  safeSetStorage(SETTINGS_KEY, merged);
   notifyUpdate();
   return merged;
 }
@@ -561,7 +595,8 @@ export function buildWhatsAppLink(whatsappNumber: string, message?: string): str
 export function normalizeWebsiteUrl(url?: string): string {
   const trimmed = (url || '').trim();
   if (!trimmed) return '';
-  if (trimmed.startsWith('/')) return trimmed;
+  if (/^(javascript|vbscript|data):/i.test(trimmed)) return '';
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   return `https://${trimmed}`;
 }
