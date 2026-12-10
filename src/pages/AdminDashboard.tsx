@@ -62,6 +62,7 @@ export function AdminDashboard() {
   const [orders, setOrders] = useState<ProjectOrder[]>([]);
   const [settings, setSettings] = useState<SiteSettings>(() => getCachedSettings());
   const [usingEnvPassword, setUsingEnvPassword] = useState(false);
+  const [sessionVerified, setSessionVerified] = useState(false);
   const [toast, setToast] = useState<string>('');
   const [refreshing, setRefreshing] = useState(false);
 
@@ -128,6 +129,7 @@ export function AdminDashboard() {
       try {
         const session = await fetchAdminSession();
         setUsingEnvPassword(Boolean(session.usingEnv));
+        setSessionVerified(true);
 
         const [projData, ordData, galleryData] = await Promise.all([
           fetchProjectsData(),
@@ -401,6 +403,16 @@ export function AdminDashboard() {
   const pendingCount = orders.filter((o) => o.status === 'Pending').length;
   const filteredOrders =
     orderFilter === 'ALL' ? orders : orders.filter((o) => o.status === orderFilter);
+
+  if (!sessionVerified) {
+    return (
+      <div className="min-h-screen bg-[#F0F5FF] text-[#061B59] flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl border border-blue-100 shadow-sm px-6 py-4 text-xs font-bold text-slate-600">
+          সেশন যাচাই করা হচ্ছে...
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F0F5FF] text-[#061B59]">
