@@ -67,8 +67,8 @@ export function AdminVerification() {
     setError('');
 
     const trimmed = password.trim();
-    if (trimmed.length < 8) {
-      setError('নিরাপত্তার জন্য পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের দিন।');
+    if (trimmed.length < 6) {
+      setError('পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের দিন।');
       return;
     }
     if (trimmed !== confirmPassword.trim()) {
@@ -179,14 +179,14 @@ export function AdminVerification() {
 
               <div>
                 <label className="block text-xs font-bold text-[#061B59] mb-1.5">
-                  নতুন অ্যাডমিন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)
+                  নতুন অ্যাডমিন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)
                 </label>
                 <div className="relative">
                   <LockKeyhole className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
-                    minLength={8}
+                    minLength={6}
                     autoFocus
                     autoComplete="new-password"
                     value={password}
@@ -214,7 +214,7 @@ export function AdminVerification() {
                   <input
                     type={showConfirmPassword ? 'text' : 'password'}
                     required
-                    minLength={8}
+                    minLength={6}
                     autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}

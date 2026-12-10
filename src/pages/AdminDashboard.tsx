@@ -373,8 +373,8 @@ export function AdminDashboard() {
 
   const handleSettingsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newAdminPassword.trim() && newAdminPassword.trim().length < 8) {
-      showToast('নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।');
+    if (newAdminPassword.trim() && newAdminPassword.trim().length < 6) {
+      showToast('নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।');
       return;
     }
 
@@ -1277,7 +1277,7 @@ export function AdminDashboard() {
                       type={showNewPassword ? 'text' : 'password'}
                       value={newAdminPassword}
                       onChange={(e) => setNewAdminPassword(e.target.value)}
-                      placeholder="কমপক্ষে ৮ অক্ষর (খালি রাখলে আগের পাসওয়ার্ডই থাকবে)"
+                      placeholder="কমপক্ষে ৬ অক্ষর (খালি রাখলে আগের পাসওয়ার্ডই থাকবে)"
                       autoComplete="new-password"
                       className="w-full pl-3.5 pr-11 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-[#0755F5]"
                     />

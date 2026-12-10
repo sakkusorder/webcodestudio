@@ -374,24 +374,9 @@ function sanitizeLogoUrl(raw: unknown): string {
   return sanitizeSafeUrl(trimmed);
 }
 
-const WEAK_PASSWORDS = new Set([
-  '12345678',
-  '123456789',
-  '1234567890',
-  'password',
-  'password123',
-  'admin123',
-  'admin1234',
-  'qwerty123',
-  'webcodestudio',
-]);
-
-function validateStrongPassword(password: string): string | null {
-  if (password.length < 8 || password.length > 128) {
-    return 'নিরাপত্তার জন্য পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে (সর্বোচ্চ ১২৮ অক্ষর)।';
-  }
-  if (WEAK_PASSWORDS.has(password.toLowerCase()) || /^(.)\1+$/.test(password)) {
-    return 'এটি খুব দুর্বল পাসওয়ার্ড। অনুগ্রহ করে আরও শক্তিশালী পাসওয়ার্ড ব্যবহার করুন।';
+function validatePasswordLength(password: string): string | null {
+  if (password.length < 6 || password.length > 128) {
+    return 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে (সর্বোচ্চ ১২৮ অক্ষর)।';
   }
   return null;
 }
@@ -517,7 +502,7 @@ router.post('/admin-bootstrap', adminAuthLimiter, async (req, res) => {
   }
 
   const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
-  const passwordError = validateStrongPassword(password);
+  const passwordError = validatePasswordLength(password);
   if (passwordError) {
     return res.status(400).json({ error: passwordError });
   }
@@ -986,7 +971,7 @@ router.put('/site-settings', requireAdmin, adminMutationLimiter, async (req, res
         error: 'পাসওয়ার্ডটি সার্ভার এনভায়রনমেন্ট সেক্রেট (ADMIN_PASSWORD) থেকে নিয়ন্ত্রিত হচ্ছে। সেখানেই পরিবর্তন করুন।',
       });
     }
-    const passwordError = validateStrongPassword(newPass);
+    const passwordError = validatePasswordLength(newPass);
     if (passwordError) {
       return res.status(400).json({ error: passwordError });
     }
