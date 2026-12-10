@@ -10,7 +10,8 @@ import {
 
 export function AdminVerification() {
   const [checkingStatus, setCheckingStatus] = useState(true);
-  const [configured, setConfigured] = useState(true);
+  const [statusError, setStatusError] = useState('');
+  const [configured, setConfigured] = useState(false);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -19,13 +20,10 @@ export function AdminVerification() {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    if (isAdminAuthenticated()) {
-      navigate('/admin', { replace: true });
-      return;
-    }
-
+  const loadAdminStatus = React.useCallback(() => {
     let mounted = true;
+    setCheckingStatus(true);
+    setStatusError('');
     fetchAdminStatus()
       .then((status) => {
         if (!mounted) return;
@@ -33,7 +31,7 @@ export function AdminVerification() {
       })
       .catch(() => {
         if (!mounted) return;
-        setConfigured(true);
+        setStatusError('সার্ভারের সাথে সংযোগ স্থাপন করা যায়নি। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।');
       })
       .finally(() => {
         if (mounted) setCheckingStatus(false);
@@ -42,7 +40,15 @@ export function AdminVerification() {
     return () => {
       mounted = false;
     };
-  }, [navigate]);
+  }, []);
+
+  useEffect(() => {
+    if (isAdminAuthenticated()) {
+      navigate('/admin', { replace: true });
+      return;
+    }
+    return loadAdminStatus();
+  }, [navigate, loadAdminStatus]);
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,6 +126,19 @@ export function AdminVerification() {
           {checkingStatus ? (
             <div className="py-8 text-center text-xs font-bold text-slate-500">
               লোড হচ্ছে...
+            </div>
+          ) : statusError ? (
+            <div className="space-y-3 py-4 text-center">
+              <div className="p-3 bg-rose-50 text-rose-600 rounded-xl text-xs font-bold border border-rose-200">
+                {statusError}
+              </div>
+              <button
+                type="button"
+                onClick={() => loadAdminStatus()}
+                className="inline-flex items-center justify-center bg-[#0755F5] hover:bg-[#0644cc] text-white font-bold text-xs px-4 py-2.5 rounded-xl cursor-pointer"
+              >
+                আবার চেষ্টা করুন
+              </button>
             </div>
           ) : configured ? (
             <form onSubmit={handleLoginSubmit} className="space-y-4">

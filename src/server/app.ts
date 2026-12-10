@@ -10,7 +10,11 @@ import showcaseProjectsRoutes, { getUploadDir } from './routes/showcaseProjects'
 const isProd = process.env.NODE_ENV === 'production';
 const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
 
-export async function createApp() {
+export interface CreateAppOptions {
+  mountDevFrontend?: (app: express.Express) => Promise<void>;
+}
+
+export async function createApp(options?: CreateAppOptions) {
   const app = express();
 
   app.set('trust proxy', 1);
@@ -124,15 +128,9 @@ export async function createApp() {
   });
 
   if (!isServerless) {
-    if (!isProd) {
-      process.env.DISABLE_HMR = 'true';
-      const { createServer: createViteServer } = await import('vite');
-      const vite = await createViteServer({
-        server: { middlewareMode: true, hmr: false, watch: null },
-        appType: 'spa',
-      });
-      app.use(vite.middlewares);
-    } else {
+    if (!isProd && options?.mountDevFrontend) {
+      await options.mountDevFrontend(app);
+    } else if (isProd) {
       const distPath = path.join(process.cwd(), 'dist');
       app.use((req, res, next) => {
         if (/\.(cjs|map)$/i.test(req.path) || req.path.split('/').some((seg) => seg.startsWith('.'))) {
