@@ -3,8 +3,8 @@ export const CONTACT_CONFIG = {
   whatsappDisplay: '+880 1352-820422',
   phoneHref: 'tel:+8801352820422',
   facebookUrl: 'https://www.facebook.com/share/1A6jbXVyFN',
-  youtubeUrl: 'https://youtube.com',
-  telegramUrl: 'https://t.me',
+  youtubeUrl: '',
+  telegramUrl: '',
 };
 
 export function getWhatsAppUrl(message?: string): string {

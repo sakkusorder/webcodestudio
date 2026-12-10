@@ -47,6 +47,7 @@ import {
   updateSiteSettings,
   buildWhatsAppLink,
   normalizeWebsiteUrl,
+  sanitizeImageUrl,
   logoutAdmin,
 } from '../data/projectsStore';
 
@@ -156,8 +157,8 @@ export function AdminDashboard() {
     loadAll(false);
   }, [loadAll]);
 
-  const handleLogout = () => {
-    logoutAdmin();
+  const handleLogout = async () => {
+    await logoutAdmin();
     navigate('/', { replace: true });
   };
 
@@ -370,8 +371,8 @@ export function AdminDashboard() {
 
   const handleSettingsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newAdminPassword.trim() && newAdminPassword.trim().length < 6) {
-      showToast('নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।');
+    if (newAdminPassword.trim() && newAdminPassword.trim().length < 8) {
+      showToast('নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।');
       return;
     }
 
@@ -537,9 +538,9 @@ export function AdminDashboard() {
                   <div className="p-3.5 bg-[#F4F8FF] rounded-2xl border border-blue-100 space-y-3">
                     <div className="flex items-center gap-3.5">
                       <div className="relative w-16 h-16 rounded-full bg-white border border-blue-100 shadow-md p-2 flex items-center justify-center shrink-0 overflow-hidden">
-                        {logoUrl && !previewBroken ? (
+                        {sanitizeImageUrl(logoUrl) && !previewBroken ? (
                           <img
-                            src={logoUrl}
+                            src={sanitizeImageUrl(logoUrl)}
                             alt="Logo Preview"
                             referrerPolicy="no-referrer"
                             onError={() => setPreviewBroken(true)}
@@ -707,7 +708,7 @@ export function AdminDashboard() {
                                     title={item.filename}
                                   >
                                     <img
-                                      src={item.url}
+                                      src={sanitizeImageUrl(item.url)}
                                       alt={item.filename}
                                       referrerPolicy="no-referrer"
                                       className="w-full h-full object-contain"
@@ -802,10 +803,10 @@ export function AdminDashboard() {
                       </label>
                     </div>
 
-                    {photoUrl && !photoPreviewBroken && (
+                    {sanitizeImageUrl(photoUrl) && !photoPreviewBroken && (
                       <div className="rounded-xl overflow-hidden border border-slate-200 bg-white max-h-32">
                         <img
-                          src={photoUrl}
+                          src={sanitizeImageUrl(photoUrl)}
                           alt="Project Photo Preview"
                           referrerPolicy="no-referrer"
                           onError={() => setPhotoPreviewBroken(true)}
@@ -942,16 +943,16 @@ export function AdminDashboard() {
                     <div className="flex items-center gap-3.5 min-w-0">
                       <div className="w-14 h-14 rounded-full bg-white border border-blue-100 shadow-md p-2 flex items-center justify-center shrink-0 overflow-hidden">
                         <img
-                          src={proj.logoUrl}
+                          src={sanitizeImageUrl(proj.logoUrl)}
                           alt={proj.name}
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-contain rounded-full"
                         />
                       </div>
-                      {proj.photoUrl && (
+                      {sanitizeImageUrl(proj.photoUrl) && (
                         <div className="hidden sm:block w-20 h-14 rounded-xl bg-slate-100 border border-blue-100 overflow-hidden shrink-0">
                           <img
-                            src={proj.photoUrl}
+                            src={sanitizeImageUrl(proj.photoUrl)}
                             alt={`${proj.name} preview`}
                             referrerPolicy="no-referrer"
                             className="w-full h-full object-cover"
@@ -1106,7 +1107,7 @@ export function AdminDashboard() {
                         </span>
                         <h3 className="text-base font-black text-[#061B59] mt-0.5 truncate">{order.customerName}</h3>
                         <a
-                          href={`tel:${order.phone}`}
+                          href={`tel:${order.phone.replace(/[^\d+]/g, '')}`}
                           className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0755F5] hover:underline mt-0.5"
                         >
                           <Phone className="w-3.5 h-3.5" />
@@ -1264,7 +1265,7 @@ export function AdminDashboard() {
                       type={showNewPassword ? 'text' : 'password'}
                       value={newAdminPassword}
                       onChange={(e) => setNewAdminPassword(e.target.value)}
-                      placeholder="কমপক্ষে ৬ অক্ষর (খালি রাখলে আগের পাসওয়ার্ডই থাকবে)"
+                      placeholder="কমপক্ষে ৮ অক্ষর (খালি রাখলে আগের পাসওয়ার্ডই থাকবে)"
                       autoComplete="new-password"
                       className="w-full pl-3.5 pr-11 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-[#0755F5]"
                     />

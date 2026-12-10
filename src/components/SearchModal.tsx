@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Search, X, ArrowRight, MessageCircleMore } from 'lucide-react';
-import { ShowcaseProject } from '../data/projectsStore';
+import { ShowcaseProject, sanitizeImageUrl } from '../data/projectsStore';
 
 interface SearchModalProps {
   isOpen: boolean;
@@ -74,7 +74,7 @@ export function SearchModal({
               >
                 <div className="w-11 h-11 rounded-full bg-white border border-blue-100 shadow-xs p-1.5 flex items-center justify-center shrink-0 overflow-hidden">
                   <img
-                    src={project.logoUrl}
+                    src={sanitizeImageUrl(project.logoUrl)}
                     alt={project.name}
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-contain rounded-full"

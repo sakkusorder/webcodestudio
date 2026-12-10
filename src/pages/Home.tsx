@@ -39,14 +39,24 @@ export function Home() {
       setSettings(getCachedSettings());
     };
 
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        load();
+      }
+    };
+
     window.addEventListener('wcs_projects_updated', handleSync);
     window.addEventListener('storage', handleSync);
-    const interval = setInterval(load, 10000);
+    document.addEventListener('visibilitychange', handleVisibility);
+    const interval = setInterval(() => {
+      if (!document.hidden) load();
+    }, 60000);
 
     return () => {
       mounted = false;
       window.removeEventListener('wcs_projects_updated', handleSync);
       window.removeEventListener('storage', handleSync);
+      document.removeEventListener('visibilitychange', handleVisibility);
       clearInterval(interval);
     };
   }, []);

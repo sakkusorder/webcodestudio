@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, Info } from 'lucide-react';
-import { ShowcaseProject } from '../data/projectsStore';
+import { ShowcaseProject, sanitizeImageUrl } from '../data/projectsStore';
 
 interface ProjectsShowcaseProps {
   projects: ShowcaseProject[];
@@ -150,7 +150,7 @@ export function ProjectsShowcase({ projects, onSelectProject }: ProjectsShowcase
                 >
                   <span className="w-full h-full rounded-full bg-white p-2 sm:p-2.5 flex items-center justify-center overflow-hidden">
                     <img
-                      src={project.logoUrl}
+                      src={sanitizeImageUrl(project.logoUrl)}
                       alt={project.name}
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-contain rounded-full transition-transform duration-200 group-hover:scale-105"

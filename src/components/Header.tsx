@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Search, Menu, X, Home, Layers, MessageSquare } from 'lucide-react';
-import { SiteSettings, buildWhatsAppLink } from '../data/projectsStore';
+import { SiteSettings, buildWhatsAppLink, normalizeWebsiteUrl } from '../data/projectsStore';
 
 interface HeaderProps {
   settings: SiteSettings;
@@ -13,6 +13,7 @@ interface HeaderProps {
 export function Header({ settings, onOpenSearch, onOpenDirectTalk, onScrollToProjects }: HeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
+  const facebookHref = normalizeWebsiteUrl(settings.facebookUrl);
 
   const handleHomeClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -155,9 +156,9 @@ export function Header({ settings, onOpenSearch, onOpenDirectTalk, onScrollToPro
                   <span>WhatsApp-এ আলোচনা শুরু করুন</span>
                 </a>
 
-                {settings.facebookUrl && (
+                {facebookHref && (
                   <a
-                    href={settings.facebookUrl}
+                    href={facebookHref}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="w-full flex items-center justify-center gap-2 bg-[#1877F2] hover:bg-[#1567d3] text-white font-bold py-2.5 px-4 rounded-xl shadow-sm transition-all text-sm"

@@ -35,20 +35,6 @@ export interface ProjectOrder {
   createdAt: string;
 }
 
-export interface HeroSlide {
-  id: string;
-  title: string;
-  highlight?: string;
-  badge: string;
-  tagline?: string;
-  description: string;
-  imageUrl: string;
-  ctaText: string;
-  ctaAction: 'talk' | 'whatsapp' | 'projects';
-  status: 'Active' | 'Inactive';
-  order: number;
-}
-
 export interface SiteSettings {
   whatsappNumber: string;
   whatsappDisplay: string;
@@ -63,13 +49,13 @@ export interface AdminStatus {
 }
 
 const PROJECTS_KEY = 'wcs_showcase_projects_v2';
-const SLIDERS_KEY = 'wcs_hero_sliders_v2';
 const SETTINGS_KEY = 'wcs_site_settings_v2';
 
-// Clear any legacy localStorage auth/order keys so sensitive state is never persisted client-side
+// Clear any legacy localStorage auth/order/slider keys so sensitive or stale state is never retained client-side
 try {
   localStorage.removeItem('wcs_admin_access');
   localStorage.removeItem('wcs_project_orders_v2');
+  localStorage.removeItem('wcs_hero_sliders_v2');
 } catch {
   // ignore storage errors
 }
@@ -98,8 +84,18 @@ export function subscribeAdminAuth(listener: () => void): () => void {
   };
 }
 
-export function logoutAdmin(): void {
+export async function logoutAdmin(): Promise<void> {
+  const tokenToRevoke = adminToken;
   setAdminToken(null);
+  if (!tokenToRevoke) return;
+  try {
+    await fetch('/api/admin-logout', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${tokenToRevoke}` },
+    });
+  } catch {
+    // ignore network errors during logout cleanup
+  }
 }
 
 function getAuthHeaders(extra?: Record<string, string>): Record<string, string> {
@@ -137,118 +133,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   telegramUrl: CONTACT_CONFIG.telegramUrl,
 };
 
-export const DEFAULT_PROJECTS: ShowcaseProject[] = [
-  {
-    id: 'proj-1',
-    name: 'Bazar Bari',
-    logoUrl: '/projects/bazar-bari.svg',
-    websiteUrl: 'https://bazarbari.com',
-    category: 'E-Commerce',
-    description: 'সম্পূর্ণ অনলাইন শপ ও ডেলিভারি সিস্টেম',
-    status: 'Active',
-    order: 1,
-    createdAt: '2026-10-01T00:00:00.000Z',
-  },
-  {
-    id: 'proj-2',
-    name: 'Web Code Studio',
-    logoUrl: '/logo.png',
-    websiteUrl: 'https://webcodestudio.com',
-    category: 'Agency Portal',
-    description: 'অফিশিয়াল এজেন্সি ওয়েবসাইট ও প্রজেক্ট ম্যানেজমেন্ট',
-    status: 'Active',
-    order: 2,
-    createdAt: '2026-10-02T00:00:00.000Z',
-  },
-  {
-    id: 'proj-3',
-    name: 'BexoBd',
-    logoUrl: '/projects/bexobd.svg',
-    websiteUrl: 'https://bexobd.com',
-    category: 'Marketplace',
-    description: 'মাল্টি-ভেন্ডর ওয়েবসাইট ও অর্ডার ট্র্যাকিং',
-    status: 'Active',
-    order: 3,
-    createdAt: '2026-10-03T00:00:00.000Z',
-  },
-  {
-    id: 'proj-4',
-    name: 'BexoPay',
-    logoUrl: '/projects/bexopay.svg',
-    websiteUrl: 'https://bexopay.com',
-    category: 'FinTech',
-    description: 'ডিজিটাল পেমেন্ট ও ওয়ালেট সল্যুশন',
-    status: 'Active',
-    order: 4,
-    createdAt: '2026-10-04T00:00:00.000Z',
-  },
-  {
-    id: 'proj-5',
-    name: 'Sakku 2.0',
-    logoUrl: '/projects/sakku.svg',
-    websiteUrl: 'https://sakku.com',
-    category: 'Media & Streaming',
-    description: 'মিডিয়া পোর্টাল ও কনটেন্ট প্ল্যাটফর্ম',
-    status: 'Active',
-    order: 5,
-    createdAt: '2026-10-05T00:00:00.000Z',
-  },
-];
-
-export const DEFAULT_SLIDERS: HeroSlide[] = [
-  {
-    id: 'slide-1',
-    title: 'আপনার ব্যবসার জন্য আধুনিক কাস্টম ওয়েবসাইট',
-    highlight: 'Web Code Studio',
-    badge: 'Custom Web Solution',
-    tagline: 'WE DESIGN • WE CODE • WE GROW',
-    description: 'দ্রুতগতির, মোবাইল-ফ্রেন্ডলি এবং সম্পূর্ণ কাস্টমাইজড ওয়েবসাইট দিয়ে আপনার ডিজিটাল ব্র্যান্ডকে এগিয়ে নিন।',
-    imageUrl: 'builtin:slide-1',
-    ctaText: 'কথা বলুন আমাদের সাথে',
-    ctaAction: 'talk',
-    status: 'Active',
-    order: 1,
-  },
-  {
-    id: 'slide-2',
-    title: 'স্মার্ট ই-কমার্স ও অনলাইন স্টোর প্ল্যাটফর্ম',
-    highlight: 'Web Code Studio',
-    badge: 'E-Commerce System',
-    tagline: 'WE DESIGN • WE CODE • WE GROW',
-    description: 'সহজ অর্ডার ম্যানেজমেন্ট, পেমেন্ট ইন্টিগ্রেশন এবং কাস্টমার ড্যাশবোর্ডসহ পূর্ণাঙ্গ অনলাইন শপ তৈরি করুন।',
-    imageUrl: 'builtin:slide-2',
-    ctaText: 'প্রজেক্টসমূহ দেখুন',
-    ctaAction: 'projects',
-    status: 'Active',
-    order: 2,
-  },
-  {
-    id: 'slide-3',
-    title: 'ক্রিয়েটিভ ব্র্যান্ডিং ও প্রফেশনাল পোর্টফোলিও',
-    highlight: 'Web Code Studio',
-    badge: 'Brand Identity',
-    tagline: 'WE DESIGN • WE CODE • WE GROW',
-    description: 'আকর্ষণীয় UI/UX ডিজাইন ও আধুনিক ওয়েব প্রেজেন্সের মাধ্যমে গ্রাহকের আস্থা ও ব্যবসায়িক পরিচিতি বাড়ান।',
-    imageUrl: 'builtin:slide-3',
-    ctaText: 'WhatsApp-এ যোগাযোগ করুন',
-    ctaAction: 'whatsapp',
-    status: 'Active',
-    order: 3,
-  },
-  {
-    id: 'slide-4',
-    title: 'ক্লাউড ওয়েব অ্যাপ ও বিজনেস অটোমেশন',
-    highlight: 'Web Code Studio',
-    badge: 'Web Application',
-    tagline: 'WE DESIGN • WE CODE • WE GROW',
-    description: 'অ্যাডমিন প্যানেল, অটোমেটেড রিপোর্টিং এবং নিরাপদ ডেটাবেসসহ আপনার প্রতিষ্ঠানের জন্য আধুনিক সফটওয়্যার সল্যুশন।',
-    imageUrl: 'builtin:slide-4',
-    ctaText: 'সরাসরি পরামর্শ নিন',
-    ctaAction: 'talk',
-    status: 'Active',
-    order: 4,
-  },
-];
+export const DEFAULT_PROJECTS: ShowcaseProject[] = [];
 
 export function getCachedProjects(): ShowcaseProject[] {
   try {
@@ -268,19 +153,6 @@ export function getCachedProjects(): ShowcaseProject[] {
   return DEFAULT_PROJECTS;
 }
 
-export function getCachedSliders(): HeroSlide[] {
-  try {
-    const raw = localStorage.getItem(SLIDERS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return DEFAULT_SLIDERS;
-}
-
 export function getCachedSettings(): SiteSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
@@ -298,15 +170,15 @@ export function getCachedSettings(): SiteSettings {
               : DEFAULT_SITE_SETTINGS.whatsappDisplay,
           facebookUrl:
             typeof parsed.facebookUrl === 'string'
-              ? parsed.facebookUrl
+              ? normalizeWebsiteUrl(parsed.facebookUrl)
               : DEFAULT_SITE_SETTINGS.facebookUrl,
           youtubeUrl:
             typeof parsed.youtubeUrl === 'string'
-              ? parsed.youtubeUrl
+              ? normalizeWebsiteUrl(parsed.youtubeUrl)
               : DEFAULT_SITE_SETTINGS.youtubeUrl,
           telegramUrl:
             typeof parsed.telegramUrl === 'string'
-              ? parsed.telegramUrl
+              ? normalizeWebsiteUrl(parsed.telegramUrl)
               : DEFAULT_SITE_SETTINGS.telegramUrl,
         };
       }
@@ -376,7 +248,6 @@ export async function fetchAdminSession(): Promise<{ ok: boolean; usingEnv: bool
 
 export async function fetchProjectsData(): Promise<{
   projects: ShowcaseProject[];
-  sliders: HeroSlide[];
   settings: SiteSettings;
 }> {
   try {
@@ -397,18 +268,11 @@ export async function fetchProjectsData(): Promise<{
       if (Array.isArray(data.projects)) {
         safeSetStorage(PROJECTS_KEY, validProjects);
       }
-      if (Array.isArray(data.sliders) && data.sliders.length > 0) {
-        safeSetStorage(SLIDERS_KEY, data.sliders);
-      }
       if (data.settings) {
         safeSetStorage(SETTINGS_KEY, data.settings);
       }
       return {
         projects: validProjects,
-        sliders:
-          Array.isArray(data.sliders) && data.sliders.length > 0
-            ? data.sliders
-            : DEFAULT_SLIDERS,
         settings: { ...DEFAULT_SITE_SETTINGS, ...(data.settings || {}) },
       };
     }
@@ -417,7 +281,6 @@ export async function fetchProjectsData(): Promise<{
   }
   return {
     projects: getCachedProjects(),
-    sliders: getCachedSliders(),
     settings: getCachedSettings(),
   };
 }
@@ -578,6 +441,9 @@ export async function updateSiteSettings(
     body: JSON.stringify(payload),
   });
   const data = await handleAdminResponse(res, 'সেটিংস সেভ করা যায়নি।');
+  if (typeof data.token === 'string' && data.token) {
+    setAdminToken(data.token);
+  }
   const merged = { ...DEFAULT_SITE_SETTINGS, ...(data.settings || {}) };
   safeSetStorage(SETTINGS_KEY, merged);
   notifyUpdate();
@@ -593,10 +459,34 @@ export function buildWhatsAppLink(whatsappNumber: string, message?: string): str
 }
 
 export function normalizeWebsiteUrl(url?: string): string {
-  const trimmed = (url || '').trim();
-  if (!trimmed) return '';
-  if (/^(javascript|vbscript|data):/i.test(trimmed)) return '';
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  return `https://${trimmed}`;
+  const cleaned = (url || '').replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  if (!cleaned) return '';
+  if (/^(javascript|vbscript|data|file|about|blob):/i.test(cleaned)) return '';
+  if (cleaned.startsWith('/') && !cleaned.startsWith('//')) return cleaned;
+  if (/^https?:\/\//i.test(cleaned)) {
+    try {
+      const parsed = new URL(cleaned);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : '';
+    } catch {
+      return '';
+    }
+  }
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(cleaned)) {
+    try {
+      const parsed = new URL(`https://${cleaned}`);
+      return parsed.toString();
+    } catch {
+      return '';
+    }
+  }
+  return '';
+}
+
+export function sanitizeImageUrl(url?: string): string {
+  const cleaned = (url || '').replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  if (!cleaned) return '';
+  if (/^data:image\/(png|jpeg|jpg|webp|gif|avif);base64,[a-z0-9+/=\s]+$/i.test(cleaned)) {
+    return cleaned.replace(/\s+/g, '');
+  }
+  return normalizeWebsiteUrl(cleaned);
 }

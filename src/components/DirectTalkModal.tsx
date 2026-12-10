@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, Phone, Send, CheckCircle2, MessageCircleMore } from 'lucide-react';
-import { SiteSettings, buildWhatsAppLink, submitOrder } from '../data/projectsStore';
+import { SiteSettings, buildWhatsAppLink, normalizeWebsiteUrl, submitOrder } from '../data/projectsStore';
 
 interface DirectTalkModalProps {
   isOpen: boolean;
@@ -19,6 +19,8 @@ export function DirectTalkModal({ isOpen, settings, onClose }: DirectTalkModalPr
 
   if (!isOpen) return null;
 
+  const whatsappDigits = String(settings.whatsappNumber || '').replace(/[^\d]/g, '');
+  const facebookHref = normalizeWebsiteUrl(settings.facebookUrl);
   const whatsappUrl = buildWhatsAppLink(
     settings.whatsappNumber,
     `আসসালামু আলাইকুম Web Code Studio, আমি একটি নতুন ওয়েবসাইট তৈরি করার বিষয়ে সরাসরি কথা বলতে চাই।`
@@ -136,7 +138,7 @@ export function DirectTalkModal({ isOpen, settings, onClose }: DirectTalkModalPr
               </a>
 
               <a
-                href={`tel:+${settings.whatsappNumber}`}
+                href={`tel:+${whatsappDigits}`}
                 className="flex items-center justify-center gap-2 bg-[#0755F5] hover:bg-[#0644cc] text-white font-bold py-3 px-3 rounded-2xl shadow-sm text-xs sm:text-sm transition-all"
               >
                 <Phone className="w-4 h-4" />
@@ -144,9 +146,9 @@ export function DirectTalkModal({ isOpen, settings, onClose }: DirectTalkModalPr
               </a>
             </div>
 
-            {settings.facebookUrl && (
+            {facebookHref && (
               <a
-                href={settings.facebookUrl}
+                href={facebookHref}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mt-2.5 flex items-center justify-center gap-2 bg-[#1877F2] hover:bg-[#1567d3] text-white font-bold py-2.5 px-4 rounded-2xl shadow-sm text-xs sm:text-sm transition-all"

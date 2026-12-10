@@ -9,6 +9,8 @@ import rateLimit from 'express-rate-limit';
 const router = Router();
 const DB_PATH = path.join(process.cwd(), 'projects_db.json');
 const UPLOAD_DIR = path.resolve(process.cwd(), 'public', 'uploads');
+const BCRYPT_ROUNDS = 12;
+const MAX_STORED_ORDERS = 2000;
 
 if (!fs.existsSync(UPLOAD_DIR)) {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -42,7 +44,10 @@ function resolveUploadExt(mimetype: string, originalname: string): string | null
     return MIME_TO_EXT[mimeLower];
   }
   const origExt = path.extname(originalname || '').toLowerCase();
-  if ((mimeLower === '' || mimeLower === 'application/octet-stream') && Object.prototype.hasOwnProperty.call(EXT_TO_EXT, origExt)) {
+  if (
+    (mimeLower === '' || mimeLower === 'application/octet-stream') &&
+    Object.prototype.hasOwnProperty.call(EXT_TO_EXT, origExt)
+  ) {
     return EXT_TO_EXT[origExt];
   }
   return null;
@@ -111,14 +116,14 @@ const storage = multer.diskStorage({
   filename: (req, file, cb) => {
     const ext = resolveUploadExt(file.mimetype, file.originalname) || '.png';
     const prefix = req.query?.kind === 'photo' ? 'photo' : 'logo';
-    const safeName = `${prefix}-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`;
+    const safeName = `${prefix}-${Date.now()}-${crypto.randomBytes(8).toString('hex')}${ext}`;
     cb(null, safeName);
   },
 });
 
 const upload = multer({
   storage,
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 5 },
   fileFilter: (_req, file, cb) => {
     const ext = resolveUploadExt(file.mimetype, file.originalname);
     if (ext) {
@@ -133,17 +138,39 @@ const upload = multer({
 const SESSION_SECRET = process.env.ADMIN_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
+// In-memory revocation store for logged-out admin tokens (jti -> expMs)
+const revokedJtis = new Map<string, number>();
+let bootstrapInProgress = false;
+
+function pruneRevokedTokens() {
+  const now = Date.now();
+  for (const [jti, exp] of revokedJtis.entries()) {
+    if (exp <= now) {
+      revokedJtis.delete(jti);
+    }
+  }
+}
+
 const adminAuthLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 20,
+  max: 10,
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'অনেকবার ভুল চেষ্টা করা হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।' },
+  message: { error: 'অনেকবার ভুল চেষ্টা করা হয়েছে। অনুগ্রহ করে ১৫ মিনিট পর আবার চেষ্টা করুন।' },
+});
+
+const adminMutationLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  max: 80,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'অতিরিক্ত অ্যাডমিন রিকোয়েস্ট পাঠানো হয়েছে। কিছুক্ষণ পর চেষ্টা করুন।' },
 });
 
 const orderSubmitLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 15,
+  max: 10,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'অতিরিক্ত রিকোয়েস্ট পাঠানো হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।' },
@@ -176,20 +203,6 @@ export interface ProjectOrderRecord {
   createdAt: string;
 }
 
-export interface HeroSlideRecord {
-  id: string;
-  title: string;
-  highlight?: string;
-  badge: string;
-  tagline?: string;
-  description: string;
-  imageUrl: string;
-  ctaText: string;
-  ctaAction: 'talk' | 'whatsapp' | 'projects';
-  status: 'Active' | 'Inactive';
-  order: number;
-}
-
 export interface SiteSettingsRecord {
   whatsappNumber: string;
   whatsappDisplay: string;
@@ -197,134 +210,24 @@ export interface SiteSettingsRecord {
   youtubeUrl: string;
   telegramUrl: string;
   adminPasswordHash?: string;
+  tokenValidAfter?: number;
 }
 
 interface ProjectsDatabase {
   projects: ShowcaseProjectRecord[];
-  sliders?: HeroSlideRecord[];
   orders: ProjectOrderRecord[];
   settings: SiteSettingsRecord;
 }
 
 const DEFAULT_DB: ProjectsDatabase = {
-  projects: [
-    {
-      id: 'proj-1',
-      name: 'Bazar Bari',
-      logoUrl: '/projects/bazar-bari.svg',
-      websiteUrl: 'https://bazarbari.com',
-      category: 'E-Commerce',
-      description: 'সম্পূর্ণ অনলাইন শপ ও ডেলিভারি সিস্টেম',
-      status: 'Active',
-      order: 1,
-      createdAt: '2026-10-01T00:00:00.000Z',
-    },
-    {
-      id: 'proj-2',
-      name: 'Web Code Studio',
-      logoUrl: '/logo.png',
-      websiteUrl: 'https://webcodestudio.com',
-      category: 'Agency Portal',
-      description: 'অফিশিয়াল এজেন্সি ওয়েবসাইট ও প্রজেক্ট ম্যানেজমেন্ট',
-      status: 'Active',
-      order: 2,
-      createdAt: '2026-10-02T00:00:00.000Z',
-    },
-    {
-      id: 'proj-3',
-      name: 'BexoBd',
-      logoUrl: '/projects/bexobd.svg',
-      websiteUrl: 'https://bexobd.com',
-      category: 'Marketplace',
-      description: 'মাল্টি-ভেন্ডর ওয়েবসাইট ও অর্ডার ট্র্যাকিং',
-      status: 'Active',
-      order: 3,
-      createdAt: '2026-10-03T00:00:00.000Z',
-    },
-    {
-      id: 'proj-4',
-      name: 'BexoPay',
-      logoUrl: '/projects/bexopay.svg',
-      websiteUrl: 'https://bexopay.com',
-      category: 'FinTech',
-      description: 'ডিজিটাল পেমেন্ট ও ওয়ালেট সল্যুশন',
-      status: 'Active',
-      order: 4,
-      createdAt: '2026-10-04T00:00:00.000Z',
-    },
-    {
-      id: 'proj-5',
-      name: 'Sakku 2.0',
-      logoUrl: '/projects/sakku.svg',
-      websiteUrl: 'https://sakku.com',
-      category: 'Media & Streaming',
-      description: 'মিডিয়া পোর্টাল ও কনটেন্ট প্ল্যাটফর্ম',
-      status: 'Active',
-      order: 5,
-      createdAt: '2026-10-05T00:00:00.000Z',
-    },
-  ],
+  projects: [],
   orders: [],
-  sliders: [
-    {
-      id: 'slide-1',
-      title: 'আপনার ব্যবসার জন্য আধুনিক কাস্টম ওয়েবসাইট',
-      highlight: 'Web Code Studio',
-      badge: 'Custom Web Solution',
-      tagline: 'WE DESIGN • WE CODE • WE GROW',
-      description: 'দ্রুতগতির, মোবাইল-ফ্রেন্ডলি এবং সম্পূর্ণ কাস্টমাইজড ওয়েবসাইট দিয়ে আপনার ডিজিটাল ব্র্যান্ডকে এগিয়ে নিন।',
-      imageUrl: 'builtin:slide-1',
-      ctaText: 'কথা বলুন আমাদের সাথে',
-      ctaAction: 'talk',
-      status: 'Active',
-      order: 1,
-    },
-    {
-      id: 'slide-2',
-      title: 'স্মার্ট ই-কমার্স ও অনলাইন স্টোর প্ল্যাটফর্ম',
-      highlight: 'Web Code Studio',
-      badge: 'E-Commerce System',
-      tagline: 'WE DESIGN • WE CODE • WE GROW',
-      description: 'সহজ অর্ডার ম্যানেজমেন্ট, পেমেন্ট ইন্টিগ্রেশন এবং কাস্টমার ড্যাশবোর্ডসহ পূর্ণাঙ্গ অনলাইন শপ তৈরি করুন।',
-      imageUrl: 'builtin:slide-2',
-      ctaText: 'প্রজেক্টসমূহ দেখুন',
-      ctaAction: 'projects',
-      status: 'Active',
-      order: 2,
-    },
-    {
-      id: 'slide-3',
-      title: 'ক্রিয়েটিভ ব্র্যান্ডিং ও প্রফেশনাল পোর্টফোলিও',
-      highlight: 'Web Code Studio',
-      badge: 'Brand Identity',
-      tagline: 'WE DESIGN • WE CODE • WE GROW',
-      description: 'আকর্ষণীয় UI/UX ডিজাইন ও আধুনিক ওয়েব প্রেজেন্সের মাধ্যমে গ্রাহকের আস্থা ও ব্যবসায়িক পরিচিতি বাড়ান।',
-      imageUrl: 'builtin:slide-3',
-      ctaText: 'WhatsApp-এ যোগাযোগ করুন',
-      ctaAction: 'whatsapp',
-      status: 'Active',
-      order: 3,
-    },
-    {
-      id: 'slide-4',
-      title: 'ক্লাউড ওয়েব অ্যাপ ও বিজনেস অটোমেশন',
-      highlight: 'Web Code Studio',
-      badge: 'Web Application',
-      tagline: 'WE DESIGN • WE CODE • WE GROW',
-      description: 'অ্যাডমিন প্যানেল, অটোমেটেড রিপোর্টিং এবং নিরাপদ ডেটাবেসসহ আপনার প্রতিষ্ঠানের জন্য আধুনিক সফটওয়্যার সল্যুশন।',
-      imageUrl: 'builtin:slide-4',
-      ctaText: 'সরাসরি পরামর্শ নিন',
-      ctaAction: 'talk',
-      status: 'Active',
-      order: 4,
-    },
-  ],
   settings: {
     whatsappNumber: '8801352820422',
     whatsappDisplay: '+880 1352-820422',
     facebookUrl: 'https://www.facebook.com/share/1A6jbXVyFN',
-    youtubeUrl: 'https://youtube.com',
-    telegramUrl: 'https://t.me',
+    youtubeUrl: '',
+    telegramUrl: '',
   },
 };
 
@@ -335,31 +238,50 @@ function getEnvAdminPassword(): string {
 function readDb(): ProjectsDatabase {
   if (!fs.existsSync(DB_PATH)) {
     writeDb(DEFAULT_DB);
-    return DEFAULT_DB;
+    return {
+      projects: [],
+      orders: [],
+      settings: { ...DEFAULT_DB.settings },
+    };
   }
   try {
     const raw = fs.readFileSync(DB_PATH, 'utf-8');
     const parsed = JSON.parse(raw);
     const rawSettings = parsed.settings || {};
     const cleanSettings: SiteSettingsRecord = {
-      whatsappNumber: rawSettings.whatsappNumber ?? DEFAULT_DB.settings.whatsappNumber,
-      whatsappDisplay: rawSettings.whatsappDisplay ?? DEFAULT_DB.settings.whatsappDisplay,
-      facebookUrl: rawSettings.facebookUrl ?? DEFAULT_DB.settings.facebookUrl,
-      youtubeUrl: rawSettings.youtubeUrl ?? DEFAULT_DB.settings.youtubeUrl,
-      telegramUrl: rawSettings.telegramUrl ?? DEFAULT_DB.settings.telegramUrl,
+      whatsappNumber:
+        typeof rawSettings.whatsappNumber === 'string'
+          ? rawSettings.whatsappNumber
+          : DEFAULT_DB.settings.whatsappNumber,
+      whatsappDisplay:
+        typeof rawSettings.whatsappDisplay === 'string'
+          ? rawSettings.whatsappDisplay
+          : DEFAULT_DB.settings.whatsappDisplay,
+      facebookUrl:
+        typeof rawSettings.facebookUrl === 'string'
+          ? rawSettings.facebookUrl
+          : DEFAULT_DB.settings.facebookUrl,
+      youtubeUrl: typeof rawSettings.youtubeUrl === 'string' ? rawSettings.youtubeUrl : '',
+      telegramUrl: typeof rawSettings.telegramUrl === 'string' ? rawSettings.telegramUrl : '',
       ...(typeof rawSettings.adminPasswordHash === 'string' && rawSettings.adminPasswordHash
         ? { adminPasswordHash: rawSettings.adminPasswordHash }
         : {}),
+      ...(typeof rawSettings.tokenValidAfter === 'number' && Number.isFinite(rawSettings.tokenValidAfter)
+        ? { tokenValidAfter: rawSettings.tokenValidAfter }
+        : {}),
     };
     return {
-      projects: Array.isArray(parsed.projects) ? parsed.projects : DEFAULT_DB.projects,
-      sliders: Array.isArray(parsed.sliders) && parsed.sliders.length > 0 ? parsed.sliders : DEFAULT_DB.sliders,
+      projects: Array.isArray(parsed.projects) ? parsed.projects : [],
       orders: Array.isArray(parsed.orders) ? parsed.orders : [],
       settings: cleanSettings,
     };
   } catch (err) {
     console.error('Error reading projects_db.json:', err);
-    return DEFAULT_DB;
+    return {
+      projects: [],
+      orders: [],
+      settings: { ...DEFAULT_DB.settings },
+    };
   }
 }
 
@@ -379,18 +301,27 @@ function writeDb(data: ProjectsDatabase) {
 }
 
 function toPublicSettings(settings: SiteSettingsRecord) {
-  const { adminPasswordHash: _hidden, ...publicSettings } = settings;
+  const {
+    adminPasswordHash: _hiddenHash,
+    tokenValidAfter: _hiddenTs,
+    ...publicSettings
+  } = settings;
   return publicSettings;
 }
 
+function asTrimmedString(value: unknown, maxLen: number): string {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, maxLen);
+}
+
 function sanitizeSafeUrl(raw: string): string {
-  const trimmed = (raw || '').trim();
-  if (!trimmed) return '';
-  if (/^(javascript|vbscript|data):/i.test(trimmed)) return '';
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
-  if (/^https?:\/\//i.test(trimmed)) {
+  const cleaned = raw.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  if (!cleaned || cleaned.length > 500) return '';
+  if (/^(javascript|vbscript|data|file|about|blob):/i.test(cleaned)) return '';
+  if (cleaned.startsWith('/') && !cleaned.startsWith('//')) return cleaned;
+  if (/^https?:\/\//i.test(cleaned)) {
     try {
-      const parsed = new URL(trimmed);
+      const parsed = new URL(cleaned);
       if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
         return parsed.toString();
       }
@@ -399,9 +330,9 @@ function sanitizeSafeUrl(raw: string): string {
       return '';
     }
   }
-  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(trimmed)) {
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(cleaned)) {
     try {
-      const parsed = new URL(`https://${trimmed}`);
+      const parsed = new URL(`https://${cleaned}`);
       return parsed.toString();
     } catch {
       return '';
@@ -410,13 +341,37 @@ function sanitizeSafeUrl(raw: string): string {
   return '';
 }
 
-function sanitizeLogoUrl(raw: string): string {
-  const trimmed = (raw || '').trim();
+function sanitizeLogoUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
   if (!trimmed) return '';
   if (/^data:image\/(png|jpeg|jpg|webp|gif|avif);base64,[a-z0-9+/=\s]+$/i.test(trimmed)) {
-    return trimmed.replace(/\s+/g, '');
+    const compact = trimmed.replace(/\s+/g, '');
+    return compact.length <= 1_500_000 ? compact : '';
   }
   return sanitizeSafeUrl(trimmed);
+}
+
+const WEAK_PASSWORDS = new Set([
+  '12345678',
+  '123456789',
+  '1234567890',
+  'password',
+  'password123',
+  'admin123',
+  'admin1234',
+  'qwerty123',
+  'webcodestudio',
+]);
+
+function validateStrongPassword(password: string): string | null {
+  if (password.length < 8 || password.length > 128) {
+    return 'নিরাপত্তার জন্য পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে (সর্বোচ্চ ১২৮ অক্ষর)।';
+  }
+  if (WEAK_PASSWORDS.has(password.toLowerCase()) || /^(.)\1+$/.test(password)) {
+    return 'এটি খুব দুর্বল পাসওয়ার্ড। অনুগ্রহ করে আরও শক্তিশালী পাসওয়ার্ড ব্যবহার করুন।';
+  }
+  return null;
 }
 
 function constantTimeEquals(a: string, b: string): boolean {
@@ -425,13 +380,21 @@ function constantTimeEquals(a: string, b: string): boolean {
   return crypto.timingSafeEqual(hashA, hashB);
 }
 
+interface VerifiedAdminPayload {
+  role: 'admin';
+  iat: number;
+  exp: number;
+  jti: string;
+}
+
 function issueAdminToken(): string {
+  const now = Date.now();
   const payload = Buffer.from(
     JSON.stringify({
       role: 'admin',
-      iat: Date.now(),
-      exp: Date.now() + TOKEN_TTL_MS,
-      jti: crypto.randomBytes(12).toString('hex'),
+      iat: now,
+      exp: now + TOKEN_TTL_MS,
+      jti: crypto.randomBytes(16).toString('hex'),
     })
   ).toString('base64url');
 
@@ -439,45 +402,73 @@ function issueAdminToken(): string {
   return `${payload}.${sig}`;
 }
 
-function verifyAdminToken(token: string): boolean {
-  if (!token || typeof token !== 'string') return false;
+function verifyAdminToken(token: string): VerifiedAdminPayload | null {
+  if (!token || typeof token !== 'string') return null;
   const parts = token.split('.');
-  if (parts.length !== 2) return false;
+  if (parts.length !== 2) return null;
   const [payload, sig] = parts;
-  if (!payload || !sig) return false;
+  if (!payload || !sig) return null;
 
   const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
   const sigBuf = Buffer.from(sig);
   const expectedBuf = Buffer.from(expectedSig);
   if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
-    return false;
+    return null;
   }
 
   try {
     const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    return decoded?.role === 'admin' && typeof decoded.exp === 'number' && decoded.exp > Date.now();
+    if (
+      decoded?.role !== 'admin' ||
+      typeof decoded.exp !== 'number' ||
+      typeof decoded.iat !== 'number' ||
+      typeof decoded.jti !== 'string' ||
+      decoded.exp <= Date.now()
+    ) {
+      return null;
+    }
+
+    pruneRevokedTokens();
+    if (revokedJtis.has(decoded.jti)) {
+      return null;
+    }
+
+    const db = readDb();
+    if (
+      typeof db.settings.tokenValidAfter === 'number' &&
+      decoded.iat < db.settings.tokenValidAfter
+    ) {
+      return null;
+    }
+
+    return decoded as VerifiedAdminPayload;
   } catch {
-    return false;
+    return null;
   }
 }
 
-function requireAdmin(req: Request, res: Response, next: NextFunction) {
+interface AdminAuthenticatedRequest extends Request {
+  adminTokenPayload?: VerifiedAdminPayload;
+}
+
+function requireAdmin(req: AdminAuthenticatedRequest, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization || '';
   const match = /^Bearer\s+(.+)$/i.exec(authHeader);
   const token = match ? match[1].trim() : '';
 
-  if (!verifyAdminToken(token)) {
+  const payload = verifyAdminToken(token);
+  if (!payload) {
     return res.status(401).json({ error: 'অননুমোদিত অ্যাক্সেস। অনুগ্রহ করে আবার অ্যাডমিন লগইন করুন।' });
   }
+  req.adminTokenPayload = payload;
   next();
 }
 
-// Public: Get all projects + sliders + public contact settings
+// Public: Get all projects + public contact settings
 router.get('/showcase-projects', (_req, res) => {
   const db = readDb();
   const sorted = [...db.projects].sort((a, b) => a.order - b.order);
-  const sliders = [...(db.sliders || DEFAULT_DB.sliders || [])].sort((a, b) => a.order - b.order);
-  res.json({ projects: sorted, sliders, settings: toPublicSettings(db.settings) });
+  res.json({ projects: sorted, sliders: [], settings: toPublicSettings(db.settings) });
 });
 
 // Public: Check whether admin passcode is configured
@@ -493,30 +484,45 @@ router.get('/admin-status', (_req, res) => {
 
 // Public (one-time): Claim initial admin password when neither env secret nor DB hash exists
 router.post('/admin-bootstrap', adminAuthLimiter, async (req, res) => {
+  if (bootstrapInProgress) {
+    return res.status(409).json({ error: 'অ্যাডমিন পাসওয়ার্ড সেট করার প্রক্রিয়া চলমান আছে।' });
+  }
+
   const envPw = getEnvAdminPassword();
-  const db = readDb();
-  if (envPw || db.settings.adminPasswordHash) {
+  const initialDb = readDb();
+  if (envPw || initialDb.settings.adminPasswordHash) {
     return res.status(403).json({ error: 'অ্যাডমিন পাসওয়ার্ড ইতিমধ্যেই সেট করা আছে।' });
   }
 
   const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
-  if (password.length < 6 || password.length > 128) {
-    return res.status(400).json({ error: 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।' });
+  const passwordError = validateStrongPassword(password);
+  if (passwordError) {
+    return res.status(400).json({ error: passwordError });
   }
 
-  const hash = await bcrypt.hash(password, 10);
-  db.settings.adminPasswordHash = hash;
-  writeDb(db);
+  bootstrapInProgress = true;
+  try {
+    const hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+    const freshDb = readDb();
+    if (getEnvAdminPassword() || freshDb.settings.adminPasswordHash) {
+      return res.status(403).json({ error: 'অ্যাডমিন পাসওয়ার্ড ইতিমধ্যেই সেট করা আছে।' });
+    }
+    freshDb.settings.adminPasswordHash = hash;
+    freshDb.settings.tokenValidAfter = Date.now() - 1000;
+    writeDb(freshDb);
 
-  const token = issueAdminToken();
-  return res.status(201).json({ ok: true, token, usingEnv: false });
+    const token = issueAdminToken();
+    return res.status(201).json({ ok: true, token, usingEnv: false });
+  } finally {
+    bootstrapInProgress = false;
+  }
 });
 
 // Public: Verify admin password & issue Bearer token
 router.post('/admin-verify', adminAuthLimiter, async (req, res) => {
   const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
-  if (!password) {
-    return res.status(400).json({ error: 'পাসওয়ার্ড লিখুন।' });
+  if (!password || password.length > 128) {
+    return res.status(400).json({ error: 'সঠিক পাসওয়ার্ড লিখুন।' });
   }
 
   const envPw = getEnvAdminPassword();
@@ -547,8 +553,18 @@ router.get('/admin-session', requireAdmin, (_req, res) => {
   res.json({ ok: true, usingEnv: Boolean(getEnvAdminPassword()) });
 });
 
+// Admin: Revoke current Bearer token on logout
+router.post('/admin-logout', requireAdmin, (req: AdminAuthenticatedRequest, res) => {
+  const payload = req.adminTokenPayload;
+  if (payload?.jti && payload?.exp) {
+    revokedJtis.set(payload.jti, payload.exp);
+    pruneRevokedTokens();
+  }
+  res.json({ ok: true });
+});
+
 // Admin: Upload logo or project photo directly from gallery
-router.post('/upload-logo', requireAdmin, (req, res) => {
+router.post('/upload-logo', requireAdmin, adminMutationLimiter, (req, res) => {
   upload.single('logo')(req, res, (err: any) => {
     if (err) {
       if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
@@ -560,21 +576,41 @@ router.post('/upload-logo', requireAdmin, (req, res) => {
       return res.status(400).json({ error: 'কোনো ছবির ফাইল পাওয়া যায়নি।' });
     }
 
-    const detectedExt = detectImageTypeByMagicBytes(req.file.path);
+    let resolvedUploadPath = '';
+    try {
+      resolvedUploadPath = fs.realpathSync(req.file.path);
+    } catch {
+      return res.status(400).json({ error: 'আপলোড করা ফাইলটি যাচাই করা যায়নি।' });
+    }
+    const realUploadDir = fs.realpathSync(UPLOAD_DIR);
+    if (!resolvedUploadPath.startsWith(realUploadDir + path.sep)) {
+      return res.status(400).json({ error: 'অবৈধ ফাইল পাথ।' });
+    }
+
+    const detectedExt = detectImageTypeByMagicBytes(resolvedUploadPath);
     if (!detectedExt) {
       try {
-        if (req.file.path.startsWith(UPLOAD_DIR + path.sep)) {
-          fs.unlinkSync(req.file.path);
-        }
+        fs.unlinkSync(resolvedUploadPath);
       } catch {
         // ignore cleanup failure
       }
       return res.status(400).json({ error: 'ফাইলটি বৈধ ইমেজ নয়। গ্যালারি থেকে সঠিক ছবি নির্বাচন করুন।' });
     }
 
+    let finalFilename = req.file.filename;
+    const currentExt = path.extname(finalFilename).toLowerCase();
+    if (currentExt !== detectedExt) {
+      const nextFilename = `${finalFilename.slice(0, -currentExt.length)}${detectedExt}`;
+      const nextPath = path.resolve(realUploadDir, nextFilename);
+      if (nextPath.startsWith(realUploadDir + path.sep)) {
+        fs.renameSync(resolvedUploadPath, nextPath);
+        finalFilename = nextFilename;
+      }
+    }
+
     return res.json({
-      url: `/uploads/${req.file.filename}`,
-      filename: req.file.filename,
+      url: `/uploads/${finalFilename}`,
+      filename: finalFilename,
       size: req.file.size,
     });
   });
@@ -586,15 +622,16 @@ router.get('/uploaded-logos', requireAdmin, (_req, res) => {
     if (!fs.existsSync(UPLOAD_DIR)) {
       return res.json({ logos: [] });
     }
-    const entries = fs.readdirSync(UPLOAD_DIR);
+    const realUploadDir = fs.realpathSync(UPLOAD_DIR);
+    const entries = fs.readdirSync(realUploadDir);
     const logos = entries
       .filter((name) => ALLOWED_GALLERY_EXT_REGEX.test(name))
       .map((name) => {
-        const resolved = path.resolve(UPLOAD_DIR, name);
-        if (!resolved.startsWith(UPLOAD_DIR + path.sep)) return null;
+        const resolved = path.resolve(realUploadDir, name);
+        if (!resolved.startsWith(realUploadDir + path.sep)) return null;
         try {
-          const stat = fs.statSync(resolved);
-          if (!stat.isFile()) return null;
+          const stat = fs.lstatSync(resolved);
+          if (stat.isSymbolicLink() || !stat.isFile()) return null;
           return {
             filename: name,
             url: `/uploads/${name}`,
@@ -617,20 +654,25 @@ router.get('/uploaded-logos', requireAdmin, (_req, res) => {
 });
 
 // Admin: Delete an uploaded logo/photo from gallery
-router.delete('/uploaded-logos/:filename', requireAdmin, (req, res) => {
+router.delete('/uploaded-logos/:filename', requireAdmin, adminMutationLimiter, (req, res) => {
   const safeName = path.basename(String(req.params.filename || '').trim());
   if (!safeName || !ALLOWED_GALLERY_EXT_REGEX.test(safeName)) {
     return res.status(400).json({ error: 'অবৈধ ফাইল নাম।' });
   }
 
-  const targetPath = path.resolve(UPLOAD_DIR, safeName);
-  if (!targetPath.startsWith(UPLOAD_DIR + path.sep)) {
+  const realUploadDir = fs.existsSync(UPLOAD_DIR) ? fs.realpathSync(UPLOAD_DIR) : UPLOAD_DIR;
+  const targetPath = path.resolve(realUploadDir, safeName);
+  if (!targetPath.startsWith(realUploadDir + path.sep)) {
     return res.status(400).json({ error: 'অবৈধ ফাইল পাথ।' });
   }
 
   try {
     if (!fs.existsSync(targetPath)) {
       return res.status(404).json({ error: 'ফাইলটি পাওয়া যায়নি।' });
+    }
+    const stat = fs.lstatSync(targetPath);
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      return res.status(400).json({ error: 'অবৈধ ফাইল।' });
     }
     fs.unlinkSync(targetPath);
     return res.json({ ok: true, filename: safeName });
@@ -641,11 +683,11 @@ router.delete('/uploaded-logos/:filename', requireAdmin, (req, res) => {
 });
 
 // Admin: Create new project
-router.post('/showcase-projects', requireAdmin, (req, res) => {
-  const { name, logoUrl, photoUrl, websiteUrl, category, description, price, status } = req.body || {};
-  const cleanName = String(name || '').trim();
-  const cleanLogo = sanitizeLogoUrl(String(logoUrl || ''));
-  const rawPhoto = photoUrl !== undefined ? String(photoUrl).trim() : '';
+router.post('/showcase-projects', requireAdmin, adminMutationLimiter, (req, res) => {
+  const body = req.body || {};
+  const cleanName = asTrimmedString(body.name, 120);
+  const cleanLogo = sanitizeLogoUrl(body.logoUrl);
+  const rawPhoto = typeof body.photoUrl === 'string' ? body.photoUrl.trim() : '';
   const cleanPhoto = rawPhoto ? sanitizeLogoUrl(rawPhoto) : '';
   if (!cleanName || !cleanLogo) {
     return res.status(400).json({ error: 'প্রজেক্টের নাম এবং সঠিক লোগো URL দিতে হবে।' });
@@ -653,7 +695,7 @@ router.post('/showcase-projects', requireAdmin, (req, res) => {
   if (rawPhoto && !cleanPhoto) {
     return res.status(400).json({ error: 'প্রজেক্টের ফটো URL-টি সঠিক নয়।' });
   }
-  const rawWebsite = String(websiteUrl || '').trim();
+  const rawWebsite = typeof body.websiteUrl === 'string' ? body.websiteUrl.trim() : '';
   const cleanWebsite = sanitizeSafeUrl(rawWebsite);
   if (rawWebsite && !cleanWebsite) {
     return res.status(400).json({ error: 'সঠিক ওয়েবসাইট লিংক (https://...) দিন।' });
@@ -662,15 +704,15 @@ router.post('/showcase-projects', requireAdmin, (req, res) => {
   const db = readDb();
   const maxOrder = db.projects.reduce((max, p) => Math.max(max, p.order || 0), 0);
   const newProject: ShowcaseProjectRecord = {
-    id: `proj-${Date.now()}`,
+    id: `proj-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
     name: cleanName,
     logoUrl: cleanLogo,
     ...(cleanPhoto ? { photoUrl: cleanPhoto } : {}),
     websiteUrl: cleanWebsite,
-    category: category ? String(category).trim() : '',
-    description: description ? String(description).trim() : '',
-    price: price ? String(price).trim() : '',
-    status: status === 'Inactive' ? 'Inactive' : 'Active',
+    category: asTrimmedString(body.category, 60),
+    description: asTrimmedString(body.description, 500),
+    price: asTrimmedString(body.price, 40),
+    status: body.status === 'Inactive' ? 'Inactive' : 'Active',
     order: maxOrder + 1,
     createdAt: new Date().toISOString(),
   };
@@ -681,8 +723,8 @@ router.post('/showcase-projects', requireAdmin, (req, res) => {
 });
 
 // Admin: Update project
-router.put('/showcase-projects/:id', requireAdmin, (req, res) => {
-  const { id } = req.params;
+router.put('/showcase-projects/:id', requireAdmin, adminMutationLimiter, (req, res) => {
+  const id = String(req.params.id || '').trim();
   const db = readDb();
   const idx = db.projects.findIndex((p) => p.id === id);
   if (idx === -1) {
@@ -691,14 +733,19 @@ router.put('/showcase-projects/:id', requireAdmin, (req, res) => {
 
   const body = req.body || {};
   const existing = db.projects[idx];
-  const nextLogoUrl = body.logoUrl !== undefined ? sanitizeLogoUrl(String(body.logoUrl)) : existing.logoUrl;
+  const nextName = body.name !== undefined ? asTrimmedString(body.name, 120) : existing.name;
+  if (!nextName) {
+    return res.status(400).json({ error: 'প্রজেক্টের নাম অবশ্যই দিতে হবে।' });
+  }
+
+  const nextLogoUrl = body.logoUrl !== undefined ? sanitizeLogoUrl(body.logoUrl) : existing.logoUrl;
   if (!nextLogoUrl) {
     return res.status(400).json({ error: 'সঠিক লোগো URL দিতে হবে।' });
   }
 
   let nextPhotoUrl = existing.photoUrl;
   if (body.photoUrl !== undefined) {
-    const rawPhoto = String(body.photoUrl || '').trim();
+    const rawPhoto = typeof body.photoUrl === 'string' ? body.photoUrl.trim() : '';
     if (!rawPhoto) {
       nextPhotoUrl = '';
     } else {
@@ -712,7 +759,7 @@ router.put('/showcase-projects/:id', requireAdmin, (req, res) => {
 
   let nextWebsiteUrl = existing.websiteUrl;
   if (body.websiteUrl !== undefined) {
-    const rawWebsite = String(body.websiteUrl || '').trim();
+    const rawWebsite = typeof body.websiteUrl === 'string' ? body.websiteUrl.trim() : '';
     if (!rawWebsite) {
       nextWebsiteUrl = '';
     } else {
@@ -724,17 +771,22 @@ router.put('/showcase-projects/:id', requireAdmin, (req, res) => {
     }
   }
 
+  const nextOrder =
+    typeof body.order === 'number' && Number.isFinite(body.order) && body.order >= 0 && body.order <= 10000
+      ? Math.floor(body.order)
+      : existing.order;
+
   const updated: ShowcaseProjectRecord = {
     ...existing,
-    name: body.name !== undefined ? String(body.name).trim() : existing.name,
+    name: nextName,
     logoUrl: nextLogoUrl,
     ...(nextPhotoUrl ? { photoUrl: nextPhotoUrl } : { photoUrl: undefined }),
     websiteUrl: nextWebsiteUrl,
-    category: body.category !== undefined ? String(body.category).trim() : existing.category,
-    description: body.description !== undefined ? String(body.description).trim() : existing.description,
-    price: body.price !== undefined ? String(body.price).trim() : existing.price,
+    category: body.category !== undefined ? asTrimmedString(body.category, 60) : existing.category,
+    description: body.description !== undefined ? asTrimmedString(body.description, 500) : existing.description,
+    price: body.price !== undefined ? asTrimmedString(body.price, 40) : existing.price,
     status: body.status === 'Inactive' ? 'Inactive' : body.status === 'Active' ? 'Active' : existing.status,
-    order: typeof body.order === 'number' ? body.order : existing.order,
+    order: nextOrder,
   };
   if (!nextPhotoUrl) {
     delete updated.photoUrl;
@@ -746,15 +798,17 @@ router.put('/showcase-projects/:id', requireAdmin, (req, res) => {
 });
 
 // Admin: Reorder projects
-router.post('/showcase-projects/reorder', requireAdmin, (req, res) => {
+router.post('/showcase-projects/reorder', requireAdmin, adminMutationLimiter, (req, res) => {
   const { projects } = req.body || {};
-  if (!Array.isArray(projects)) {
+  if (!Array.isArray(projects) || projects.length > 200) {
     return res.status(400).json({ error: 'Invalid projects list' });
   }
   const db = readDb();
   const orderMap = new Map<string, number>();
   projects.forEach((p: any, idx: number) => {
-    if (p && p.id) orderMap.set(String(p.id), idx + 1);
+    if (p && typeof p.id === 'string' && p.id.trim()) {
+      orderMap.set(p.id.trim(), idx + 1);
+    }
   });
   db.projects = db.projects
     .map((p) => ({
@@ -767,8 +821,8 @@ router.post('/showcase-projects/reorder', requireAdmin, (req, res) => {
 });
 
 // Admin: Delete project
-router.delete('/showcase-projects/:id', requireAdmin, (req, res) => {
-  const { id } = req.params;
+router.delete('/showcase-projects/:id', requireAdmin, adminMutationLimiter, (req, res) => {
+  const id = String(req.params.id || '').trim();
   const db = readDb();
   db.projects = db.projects.filter((p) => p.id !== id);
   writeDb(db);
@@ -784,9 +838,9 @@ router.get('/project-orders', requireAdmin, (_req, res) => {
 
 // Public: Submit new order or direct talk request
 router.post('/project-orders', orderSubmitLimiter, (req, res) => {
-  const { customerName, phone, projectId, projectName, websiteUrl, note, type } = req.body || {};
-  const cleanName = String(customerName || '').trim().slice(0, 120);
-  const cleanPhone = String(phone || '').trim().slice(0, 40);
+  const body = req.body || {};
+  const cleanName = asTrimmedString(body.customerName, 120);
+  const cleanPhone = asTrimmedString(body.phone, 40);
   const phoneDigits = cleanPhone.replace(/[^\d]/g, '');
 
   if (cleanName.length < 2) {
@@ -796,45 +850,66 @@ router.post('/project-orders', orderSubmitLimiter, (req, res) => {
     return res.status(400).json({ error: 'সঠিক মোবাইল বা WhatsApp নম্বর দিন (৮–১৫ ডিজিট)।' });
   }
 
+  const rawProjectId = asTrimmedString(body.projectId, 64);
+  const safeProjectId = rawProjectId && /^[a-z0-9_-]+$/i.test(rawProjectId) ? rawProjectId : undefined;
+  const cleanProjectName = asTrimmedString(body.projectName, 140) || 'Custom Website';
+  const rawWebsite = typeof body.websiteUrl === 'string' ? body.websiteUrl.trim() : '';
+  const cleanWebsite = rawWebsite ? sanitizeSafeUrl(rawWebsite) || undefined : undefined;
+  const cleanNote = asTrimmedString(body.note, 1000);
+
   const db = readDb();
   const newOrder: ProjectOrderRecord = {
     id: `ORD-${Date.now().toString().slice(-6)}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
     customerName: cleanName,
     phone: cleanPhone,
-    projectId: projectId ? String(projectId).trim().slice(0, 64) : undefined,
-    projectName: projectName ? String(projectName).trim().slice(0, 140) : 'Custom Website',
-    websiteUrl: websiteUrl ? sanitizeSafeUrl(String(websiteUrl)) || undefined : undefined,
-    note: note ? String(note).trim().slice(0, 1000) : '',
-    type: type === 'custom_talk' ? 'custom_talk' : 'project_order',
+    ...(safeProjectId ? { projectId: safeProjectId } : {}),
+    projectName: cleanProjectName,
+    ...(cleanWebsite ? { websiteUrl: cleanWebsite } : {}),
+    note: cleanNote,
+    type: body.type === 'custom_talk' ? 'custom_talk' : 'project_order',
     status: 'Pending',
     createdAt: new Date().toISOString(),
   };
 
   db.orders.unshift(newOrder);
+  if (db.orders.length > MAX_STORED_ORDERS) {
+    db.orders = db.orders.slice(0, MAX_STORED_ORDERS);
+  }
   writeDb(db);
-  res.status(201).json({ order: newOrder });
+
+  res.status(201).json({
+    order: {
+      id: newOrder.id,
+      projectName: newOrder.projectName,
+      type: newOrder.type,
+      status: newOrder.status,
+      createdAt: newOrder.createdAt,
+    },
+  });
 });
 
 // Admin: Update order status
-router.put('/project-orders/:id', requireAdmin, (req, res) => {
-  const { id } = req.params;
+router.put('/project-orders/:id', requireAdmin, adminMutationLimiter, (req, res) => {
+  const id = String(req.params.id || '').trim();
   const { status } = req.body || {};
+  const validStatuses = ['Pending', 'In Progress', 'Completed', 'Cancelled'];
+  if (typeof status !== 'string' || !validStatuses.includes(status)) {
+    return res.status(400).json({ error: 'অবৈধ অর্ডার স্ট্যাটাস।' });
+  }
+
   const db = readDb();
   const idx = db.orders.findIndex((o) => o.id === id);
   if (idx === -1) return res.status(404).json({ error: 'Order not found' });
 
-  const validStatuses = ['Pending', 'In Progress', 'Completed', 'Cancelled'];
-  if (validStatuses.includes(status)) {
-    db.orders[idx].status = status;
-  }
+  db.orders[idx].status = status as ProjectOrderRecord['status'];
   writeDb(db);
   const sorted = [...db.orders].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   res.json({ order: db.orders[idx], orders: sorted });
 });
 
 // Admin: Delete order
-router.delete('/project-orders/:id', requireAdmin, (req, res) => {
-  const { id } = req.params;
+router.delete('/project-orders/:id', requireAdmin, adminMutationLimiter, (req, res) => {
+  const id = String(req.params.id || '').trim();
   const db = readDb();
   db.orders = db.orders.filter((o) => o.id !== id);
   writeDb(db);
@@ -849,11 +924,14 @@ router.get('/site-settings', (_req, res) => {
 });
 
 // Admin: Update site settings & optionally admin password
-router.put('/site-settings', requireAdmin, async (req, res) => {
+router.put('/site-settings', requireAdmin, adminMutationLimiter, async (req, res) => {
   const body = req.body || {};
   const db = readDb();
 
   let nextHash = db.settings.adminPasswordHash;
+  let nextTokenValidAfter = db.settings.tokenValidAfter;
+  let refreshedToken: string | undefined;
+
   const newPass = typeof body.adminPassword === 'string' ? body.adminPassword.trim() : '';
   if (newPass) {
     if (getEnvAdminPassword()) {
@@ -861,10 +939,13 @@ router.put('/site-settings', requireAdmin, async (req, res) => {
         error: 'পাসওয়ার্ডটি সার্ভার এনভায়রনমেন্ট সেক্রেট (ADMIN_PASSWORD) থেকে নিয়ন্ত্রিত হচ্ছে। সেখানেই পরিবর্তন করুন।',
       });
     }
-    if (newPass.length < 6 || newPass.length > 128) {
-      return res.status(400).json({ error: 'নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।' });
+    const passwordError = validateStrongPassword(newPass);
+    if (passwordError) {
+      return res.status(400).json({ error: passwordError });
     }
-    nextHash = await bcrypt.hash(newPass, 10);
+    nextHash = await bcrypt.hash(newPass, BCRYPT_ROUNDS);
+    nextTokenValidAfter = Date.now() - 1000;
+    refreshedToken = issueAdminToken();
   }
 
   const resolveOptionalUrl = (
@@ -873,7 +954,10 @@ router.put('/site-settings', requireAdmin, async (req, res) => {
     label: string
   ): { value: string; error?: string } => {
     if (rawVal === undefined) return { value: fallback };
-    const trimmed = String(rawVal).trim();
+    if (typeof rawVal !== 'string') {
+      return { value: fallback, error: `${label} লিংকটি সঠিক নয়।` };
+    }
+    const trimmed = rawVal.trim();
     if (!trimmed) return { value: '' };
     const safe = sanitizeSafeUrl(trimmed);
     if (!safe) {
@@ -891,24 +975,34 @@ router.put('/site-settings', requireAdmin, async (req, res) => {
 
   const cleanWhatsapp =
     body.whatsappNumber !== undefined
-      ? String(body.whatsappNumber).replace(/[^\d]/g, '')
+      ? typeof body.whatsappNumber === 'string'
+        ? body.whatsappNumber.replace(/[^\d]/g, '')
+        : ''
       : db.settings.whatsappNumber;
   if (!cleanWhatsapp || cleanWhatsapp.length < 8 || cleanWhatsapp.length > 15) {
     return res.status(400).json({ error: 'সঠিক WhatsApp নম্বর (কান্ট্রি কোডসহ) দিন।' });
   }
 
+  const cleanWhatsappDisplay =
+    body.whatsappDisplay !== undefined
+      ? asTrimmedString(body.whatsappDisplay, 40)
+      : db.settings.whatsappDisplay;
+
   db.settings = {
     whatsappNumber: cleanWhatsapp,
-    whatsappDisplay:
-      body.whatsappDisplay !== undefined ? String(body.whatsappDisplay).trim() : db.settings.whatsappDisplay,
+    whatsappDisplay: cleanWhatsappDisplay,
     facebookUrl: fbResult.value,
     youtubeUrl: ytResult.value,
     telegramUrl: tgResult.value,
     ...(nextHash ? { adminPasswordHash: nextHash } : {}),
+    ...(typeof nextTokenValidAfter === 'number' ? { tokenValidAfter: nextTokenValidAfter } : {}),
   };
 
   writeDb(db);
-  res.json({ settings: toPublicSettings(db.settings) });
+  res.json({
+    settings: toPublicSettings(db.settings),
+    ...(refreshedToken ? { token: refreshedToken } : {}),
+  });
 });
 
 export default router;

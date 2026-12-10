@@ -13,6 +13,7 @@ import {
   SiteSettings,
   buildWhatsAppLink,
   normalizeWebsiteUrl,
+  sanitizeImageUrl,
   submitOrder
 } from '../data/projectsStore';
 
@@ -102,10 +103,10 @@ export function ProjectActionModal({ project, settings, onClose }: ProjectAction
         </button>
 
         {/* Optional Project Banner / Preview Photo */}
-        {project.photoUrl && (
+        {sanitizeImageUrl(project.photoUrl) && (
           <div className="mb-4 -mx-1 rounded-2xl overflow-hidden border border-blue-100 bg-slate-50 shadow-xs">
             <img
-              src={project.photoUrl}
+              src={sanitizeImageUrl(project.photoUrl)}
               alt={`${project.name} preview`}
               referrerPolicy="no-referrer"
               onError={(e) => {
@@ -121,7 +122,7 @@ export function ProjectActionModal({ project, settings, onClose }: ProjectAction
         <div className="flex flex-col items-center text-center pt-1">
           <div className="w-24 h-24 rounded-full bg-white border border-blue-100 shadow-lg p-3 flex items-center justify-center overflow-hidden">
             <img
-              src={project.logoUrl}
+              src={sanitizeImageUrl(project.logoUrl)}
               alt={project.name}
               referrerPolicy="no-referrer"
               className="w-full h-full object-contain rounded-full"

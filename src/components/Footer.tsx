@@ -1,12 +1,16 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { SiteSettings, buildWhatsAppLink } from '../data/projectsStore';
+import { SiteSettings, buildWhatsAppLink, normalizeWebsiteUrl } from '../data/projectsStore';
 
 interface FooterProps {
   settings: SiteSettings;
 }
 
 export function Footer({ settings }: FooterProps) {
+  const facebookHref = normalizeWebsiteUrl(settings.facebookUrl);
+  const youtubeHref = normalizeWebsiteUrl(settings.youtubeUrl);
+  const telegramHref = normalizeWebsiteUrl(settings.telegramUrl);
+
   return (
     <footer className="w-full bg-[#061B59] text-white pt-6 pb-6 border-t border-blue-900/80">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
@@ -34,9 +38,9 @@ export function Footer({ settings }: FooterProps) {
 
           {/* Center: Social Circular Icons */}
           <div className="flex items-center gap-3 sm:gap-3.5">
-            {settings.facebookUrl && (
+            {facebookHref && (
               <a
-                href={settings.facebookUrl}
+                href={facebookHref}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-10 h-10 rounded-full bg-[#1877F2] hover:bg-[#1567d3] text-white flex items-center justify-center shadow-md hover:scale-110 transition-transform"
@@ -49,9 +53,9 @@ export function Footer({ settings }: FooterProps) {
               </a>
             )}
 
-            {settings.youtubeUrl && (
+            {youtubeHref && (
               <a
-                href={settings.youtubeUrl}
+                href={youtubeHref}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-10 h-10 rounded-full bg-[#0088FF] hover:bg-[#0074db] text-white flex items-center justify-center shadow-md hover:scale-110 transition-transform"
@@ -64,9 +68,9 @@ export function Footer({ settings }: FooterProps) {
               </a>
             )}
 
-            {settings.telegramUrl && (
+            {telegramHref && (
               <a
-                href={settings.telegramUrl}
+                href={telegramHref}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-10 h-10 rounded-full bg-[#0088CC] hover:bg-[#0074b0] text-white flex items-center justify-center shadow-md hover:scale-110 transition-transform"
