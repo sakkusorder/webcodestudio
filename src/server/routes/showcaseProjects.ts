@@ -7,14 +7,23 @@ import bcrypt from 'bcryptjs';
 import rateLimit from 'express-rate-limit';
 
 const router = Router();
-const DB_PATH = path.join(process.cwd(), 'projects_db.json');
-const UPLOAD_DIR = path.resolve(process.cwd(), 'public', 'uploads');
+const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const BUNDLED_DB_PATH = path.join(process.cwd(), 'projects_db.json');
+const DB_PATH = isServerless ? path.join('/tmp', 'projects_db.json') : BUNDLED_DB_PATH;
+const UPLOAD_DIR = isServerless
+  ? path.resolve('/tmp', 'uploads')
+  : path.resolve(process.cwd(), 'public', 'uploads');
 const BCRYPT_ROUNDS = 12;
 const MAX_STORED_ORDERS = 2000;
 
-if (!fs.existsSync(UPLOAD_DIR)) {
-  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+export function getUploadDir(): string {
+  if (!fs.existsSync(UPLOAD_DIR)) {
+    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+  }
+  return UPLOAD_DIR;
 }
+
+getUploadDir();
 
 const MIME_TO_EXT: Record<string, string> = {
   'image/png': '.png',
@@ -112,7 +121,7 @@ function detectImageTypeByMagicBytes(filePath: string): string | null {
 }
 
 const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
+  destination: (_req, _file, cb) => cb(null, getUploadDir()),
   filename: (req, file, cb) => {
     const ext = resolveUploadExt(file.mimetype, file.originalname) || '.png';
     const prefix = req.query?.kind === 'photo' ? 'photo' : 'logo';
@@ -237,12 +246,25 @@ function getEnvAdminPassword(): string {
 
 function readDb(): ProjectsDatabase {
   if (!fs.existsSync(DB_PATH)) {
-    writeDb(DEFAULT_DB);
-    return {
-      projects: [],
-      orders: [],
-      settings: { ...DEFAULT_DB.settings },
-    };
+    if (isServerless && fs.existsSync(BUNDLED_DB_PATH)) {
+      try {
+        fs.copyFileSync(BUNDLED_DB_PATH, DB_PATH);
+      } catch {
+        writeDb(DEFAULT_DB);
+        return {
+          projects: [],
+          orders: [],
+          settings: { ...DEFAULT_DB.settings },
+        };
+      }
+    } else {
+      writeDb(DEFAULT_DB);
+      return {
+        projects: [],
+        orders: [],
+        settings: { ...DEFAULT_DB.settings },
+      };
+    }
   }
   try {
     const raw = fs.readFileSync(DB_PATH, 'utf-8');
@@ -598,6 +620,7 @@ router.post('/upload-logo', requireAdmin, adminMutationLimiter, (req, res) => {
     }
 
     let finalFilename = req.file.filename;
+    let finalPath = resolvedUploadPath;
     const currentExt = path.extname(finalFilename).toLowerCase();
     if (currentExt !== detectedExt) {
       const nextFilename = `${finalFilename.slice(0, -currentExt.length)}${detectedExt}`;
@@ -605,6 +628,30 @@ router.post('/upload-logo', requireAdmin, adminMutationLimiter, (req, res) => {
       if (nextPath.startsWith(realUploadDir + path.sep)) {
         fs.renameSync(resolvedUploadPath, nextPath);
         finalFilename = nextFilename;
+        finalPath = nextPath;
+      }
+    }
+
+    const EXT_TO_MIME: Record<string, string> = {
+      '.png': 'image/png',
+      '.jpg': 'image/jpeg',
+      '.webp': 'image/webp',
+      '.gif': 'image/gif',
+      '.avif': 'image/avif',
+    };
+
+    if (isServerless && req.file.size <= 1_100_000) {
+      try {
+        const b64 = fs.readFileSync(finalPath).toString('base64');
+        fs.unlinkSync(finalPath);
+        const mime = EXT_TO_MIME[detectedExt] || 'image/png';
+        return res.json({
+          url: `data:${mime};base64,${b64}`,
+          filename: finalFilename,
+          size: req.file.size,
+        });
+      } catch {
+        // fallback to file URL below
       }
     }
 
